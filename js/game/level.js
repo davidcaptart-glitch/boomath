@@ -1,5 +1,5 @@
 // Lógica de un nivel de arena. No conoce el dibujo ni el DOM: avisa con emit().
-import { ALIENS, ALIEN_STUN, BOMB, FREEZE_TIME, HURRY_FACTOR, PLAYER, POINTS } from '../config.js';
+import { ALIENS, ALIEN_STUN, BOMB, chaseWhenLoaded, SCARED_SPEED, aggression, FREEZE_TIME, HURRY_FACTOR, PLAYER, POINTS } from '../config.js';
 import { generateArena, DIRS, FLOOR, WALL, CHEST } from './arena.js';
 import { makeOptions } from '../math/operations.js';
 
@@ -8,7 +8,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function alienCount(band, level) {
   const [min, max] = band.aliens;
-  return Math.min(max, min + Math.floor((level - 1) * 0.35));
+  return Math.min(max, min + Math.floor((level - 1) * 0.34));
 }
 
 export function alienRoster(level, n, rng) {
@@ -44,7 +44,7 @@ export class ArenaLevel {
     this.lock = 0;
     this.player = { ...arena.entry, dir: [1, 0], moving: false, invuln: 2, stun: 0, loaded: null };
 
-    const speedUp = 1 + 0.4 * (1 - Math.exp(-(level - 1) / 12));
+    const speedUp = 0.85 + 0.45 * (1 - Math.exp(-(level - 1) / 12));
     alienRoster(level, n, rng).forEach((type, i) => {
       const a = {
         id: i, type, ...spawns[i], from: spawns[i], to: spawns[i], dir: rng.pick(DIRS),
@@ -299,7 +299,7 @@ export class ArenaLevel {
       a.shieldT = Math.max(0, a.shieldT - dt);
       if (this.freeze > 0) continue;
       if (a.stun > 0) { a.stun -= dt; continue; }
-      let left = a.speed * dt * (this.hurry ? HURRY_FACTOR : 1);
+      let left = a.speed * dt * (this.hurry ? HURRY_FACTOR : 1) * (this.isScared(a) ? SCARED_SPEED : 1);
       for (let guard = 0; left > 1e-6 && guard < 4; guard++) {
         const d = Math.abs(a.to.x - a.x) + Math.abs(a.to.y - a.y);
         if (d < 1e-6) {
@@ -322,6 +322,22 @@ export class ArenaLevel {
     return (c === FLOOR || (a.type === 'azul' && c !== WALL)) && !this.bombAt(x, y);
   }
 
+  /** Números en juego: el de la bomba que llevas y los de las que has puesto. */
+  get liveValues() {
+    const out = this.bombs.filter((b) => b.value !== null).map((b) => b.value);
+    if (this.player.loaded) out.push(this.player.loaded.value);
+    return out;
+  }
+
+  isScared(a) { return this.liveValues.includes(a.q.answer); }
+
+  /** Quien no tiene el resultado de tu bomba va a por ti; quien lo tiene, deambula. */
+  chaseChance(a) {
+    const live = this.liveValues;
+    const base = !live.length ? ALIENS[a.type].chase * aggression(this.run.level) : live.includes(a.q.answer) ? 0 : chaseWhenLoaded(this.run.level);
+    return base * this.run.band.chase;
+  }
+
   /** Decide la siguiente casilla. Devuelve false si está encerrado. */
   think(a) {
     const { rng } = this.run, p = cell(this.player);
@@ -337,10 +353,14 @@ export class ArenaLevel {
     const forward = open.find((d) => d[0] === a.dir[0] && d[1] === a.dir[1]);
     const noBack = open.filter((d) => !(d[0] === -a.dir[0] && d[1] === -a.dir[1]));
     let dir = null;
-    if (a.type === 'rojo' || (a.type === 'azul' && rng.chance(0.5)) || (a.type === 'naranja' && rng.chance(0.35))) {
-      const dmap = this.arena.distances(p, { passBricks: a.type === 'azul', blocked: (x, y) => !!this.bombAt(x, y) });
-      const near = open.map((d) => [dmap[this.arena.idx(a.x + d[0], a.y + d[1])], d]).filter(([n]) => n >= 0).sort((x, y) => x[0] - y[0]);
-      if (near.length && !(a.type === 'rojo' && rng.chance(0.12))) dir = near[0][1];
+    if (rng.chance(this.chaseChance(a))) {
+      // Por el camino más corto; si está tapado por bloques, se acerca lo que puede.
+      const blocked = (x, y) => !!this.bombAt(x, y) && !(x === p.x && y === p.y);
+      for (const passBricks of a.type === 'azul' ? [true] : [false, true]) {
+        const dmap = this.arena.distances(p, { passBricks, blocked });
+        const near = open.map((d) => [dmap[this.arena.idx(a.x + d[0], a.y + d[1])], d]).filter(([n]) => n >= 0).sort((x, y) => x[0] - y[0]);
+        if (near.length) { dir = near[0][1]; break; }
+      }
     }
     const turn = a.type === 'amarillo' ? 0.5 : 0.22;
     if (!dir) dir = forward && !rng.chance(turn) ? forward : rng.pick(noBack.length ? noBack : open);
@@ -353,7 +373,7 @@ export class ArenaLevel {
 
   collide() {
     if (this.freeze > 0) return;
-    if (this.aliens.some((a) => a.stun <= 0 && dist(a, this.player) < 0.62)) this.hurt('toque');
+    if (this.aliens.some((a) => a.stun <= 0 && dist(a, this.player) < 0.55)) this.hurt('toque');
   }
 
   hurt(cause) {

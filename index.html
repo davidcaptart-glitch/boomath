@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Boomath: cálculo mental a bombazos</title>
+<meta name="description" content="Videojuego arcade de cálculo mental: carga bombas con la respuesta correcta y derrota a los alienígenas de un mundo de bloques.">
+<meta name="theme-color" content="#1d2030">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<canvas id="fx" aria-label="Zona de juego"></canvas>
+
+<main id="home">
+  <div id="logo"><h1>Boomath</h1></div>
+  <form id="form" class="card" novalidate autocomplete="off">
+    <p id="hello" class="hello"></p>
+    <label class="field" for="name">Tu apodo</label>
+    <input id="name" type="text" maxlength="16" placeholder="Sin apellidos" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+    <fieldset><legend>Tu personaje</legend><div id="heroes" class="chips heroes"></div></fieldset>
+    <fieldset><legend>Tu edad</legend><div id="ages" class="chips"></div></fieldset>
+    <fieldset><legend>Operaciones <button type="button" id="allOps" class="link">Todas</button></legend><div id="ops" class="chips ops"></div>
+      <p id="board" class="note"></p></fieldset>
+    <label class="switch"><input id="training" type="checkbox"><span>Entrenamiento: se adapta a ti y no cuenta para el ranking</span></label>
+    <p id="error" class="error" role="alert"></p>
+    <button class="btn go" type="submit">Jugar</button>
+    <div class="row">
+      <button type="button" class="btn" id="showRanking">Ranking</button>
+      <button type="button" class="btn" id="showHelp">Cómo jugar</button>
+    </div>
+    <button type="button" class="link" id="otherPlayer">Soy otro jugador</button>
+  </form>
+</main>
+
+<section id="game" hidden aria-label="Partida">
+  <header id="hud">
+    <span id="hearts" role="img"></span>
+    <span id="level"></span>
+    <span id="streak"></span>
+    <span id="gear"></span>
+    <span id="time" role="timer"></span>
+    <strong id="score"></strong>
+    <button type="button" id="mute" class="tool" tabindex="-1"></button>
+    <button type="button" id="pause" class="tool" tabindex="-1" aria-label="Pausa"></button>
+  </header>
+  <div id="stage"></div>
+  <div id="panel"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="actions">
+    <button type="button" data-act="detonate" id="detonate" class="btn" tabindex="-1" hidden>¡Pum!<kbd>E</kbd></button>
+    <button type="button" data-act="bomb" id="bomb" class="btn danger" tabindex="-1"></button>
+  </div>
+</section>
+
+<div id="veil" hidden><div id="dialog" class="card" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" tabindex="-1"></div></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<noscript>Boomath necesita JavaScript para funcionar.</noscript>
+</body>
+</html>

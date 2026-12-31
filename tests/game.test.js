@@ -181,3 +181,19 @@ test('jefe: si se acaba el tiempo hay game over aunque queden vidas y escudo', (
   run4(run, 34);
   assert.equal(run.over, 'tiempo'); assert.equal(run.hearts, 3);
 });
+
+test('con bomba cargada te persiguen los que no tienen el resultado', () => {
+  const run = lab(10, [[8, 0, 24], [8, 2, 30]]), s = run.stage;
+  s.player.loaded = { value: 24 };
+  assert.equal(s.chaseChance(s.aliens[0]), 0);
+  assert.ok(s.chaseChance(s.aliens[1]) > 0.6);
+  s.player.invuln = 1e9; s.aliens[1].speed = 2;
+  run4(run, 25);
+  assert.ok(Math.hypot(s.aliens[1].x - s.player.x, s.aliens[1].y - s.player.y) < 2);
+});
+test('cada partida trae preguntas distintas y no se repiten seguidas', () => {
+  const texts = (seed) => { const r = new Run({ profile: { name: 'T', age: 10, ops: ['multi', 'suma', 'divi'] }, rng: makeRng(seed) }); return Array.from({ length: 12 }, () => r.source.next().text); };
+  const a = texts(1), b = texts(2);
+  assert.notDeepEqual(a, b);
+  assert.equal(new Set(a).size, 12);
+});

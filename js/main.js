@@ -1,0 +1,253 @@
+import { BANDS, HEROES, bandForAge } from './config.js';
+import { Run } from './game/run.js';
+import { Renderer } from './render/renderer.js';
+import { themeFor } from './render/themes.js';
+import { OPS, opsForBand } from './math/operations.js';
+import { Input } from './core/input.js';
+import { Sound } from './core/audio.js';
+import { LocalRanking, boardKey } from './storage/ranking.js';
+import * as store from './storage/profile.js';
+import { checkName } from './storage/nickname.js';
+import { Panel } from './ui/panel.js';
+import { Hud } from './ui/hud.js';
+import { icon } from './ui/icons.js';
+import * as dialogs from './ui/dialogs.js';
+
+const $ = (id) => document.getElementById(id);
+const ranking = new LocalRanking(); // cambiar aquí por un ranking online en el futuro
+const settings = store.loadSettings();
+const sound = new Sound(settings.mute);
+const panel = new Panel($('panel'));
+const hud = new Hud($('hud'));
+
+let renderer;
+try { renderer = new Renderer($('gl'), $('fx')); } catch (e) {
+  $('form').innerHTML = `<h2>No se puede iniciar Boomath</h2><p>${dialogs.esc(e.message)} Prueba con una versión reciente de Chrome, Edge, Firefox o Safari.</p>`;
+  throw e;
+}
+
+let run = null, paused = false, dialogKind = null;
+const playing = () => !!run && !paused && !dialogKind;
+
+// ---------- Portada ----------
+const DEFAULT_OPS = ['suma', 'resta', 'multi'];
+let form = { hero: 'nova', age: null, ops: [...DEFAULT_OPS] };
+
+function fillForm(p) {
+  form = p ? { hero: p.hero, age: p.age, ops: [...p.ops] } : { hero: form.hero, age: null, ops: [...DEFAULT_OPS] };
+  $('name').value = p?.name || '';
+  $('hello').textContent = p ? `¡Hola otra vez, ${p.name}!` : '¿Quién juega?';
+  $('otherPlayer').hidden = !p;
+  $('error').textContent = '';
+  drawForm();
+}
+function drawForm() {
+  const band = form.age ? BANDS.indexOf(bandForAge(form.age)) : 0, available = opsForBand(band);
+  form.ops = form.ops.filter((o) => available.includes(o));
+  if (!form.ops.length) form.ops = available.filter((o) => DEFAULT_OPS.includes(o));
+  $('heroes').innerHTML = Object.entries(HEROES).map(([k, name]) => `<button type="button" data-hero="${k}" aria-pressed="${form.hero === k}">${icon(k, 36)}${name}</button>`).join('');
+  $('ages').innerHTML = Array.from({ length: 12 }, (_, i) => i + 5).map((a) => `<button type="button" data-age="${a}" aria-pressed="${form.age === a}">${a === 16 ? '16+' : a}</button>`).join('');
+  $('ops').innerHTML = available.map((k) => `<button type="button" data-op="${k}" aria-pressed="${form.ops.includes(k)}" style="--c:${OPS[k].color}"><i>${OPS[k].sym}</i>${OPS[k].name}</button>`).join('');
+  $('allOps').textContent = form.ops.length === available.length ? 'Solo una' : 'Todas';
+  $('board').textContent = form.age ? `Ranking: ${BANDS[band].id} años · ${dialogs.opsLabel(form.ops)}` : 'Elige tu edad para ver todas tus operaciones.';
+}
+$('heroes').addEventListener('click', (e) => { const k = e.target.closest('[data-hero]')?.dataset.hero; if (k) { form.hero = k; drawForm(); $('heroes').querySelector(`[data-hero=${k}]`).focus(); sound.play('pickup', {}); } });
+$('ages').addEventListener('click', (e) => { const b = e.target.closest('[data-age]'); if (b) { form.age = Number(b.dataset.age); $('error').textContent = ''; drawForm(); $('ages').querySelector(`[data-age="${form.age}"]`).focus(); } });
+$('ops').addEventListener('click', (e) => {
+  const op = e.target.closest('[data-op]')?.dataset.op;
+  if (!op) return;
+  if (!form.ops.includes(op)) form.ops.push(op);
+  else if (form.ops.length > 1) form.ops = form.ops.filter((o) => o !== op);
+  else { $('board').textContent = 'Deja al menos una operación activada.'; return; }
+  drawForm();
+  $('ops').querySelector(`[data-op="${op}"]`).focus();
+});
+$('allOps').addEventListener('click', () => { const all = opsForBand(form.age ? BANDS.indexOf(bandForAge(form.age)) : 0); form.ops = form.ops.length === all.length ? [all[0]] : all; drawForm(); });
+$('otherPlayer').addEventListener('click', () => { store.forgetProfile(); fillForm(null); $('name').focus(); });
+$('showHelp').addEventListener('click', () => openDialog('help', dialogs.help(false)));
+$('showRanking').addEventListener('click', () => showRanking(form.age ? bandForAge(form.age).id : BANDS[0].id, form.ops.length === 1 ? form.ops[0] : 'mezcla'));
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const n = checkName($('name').value);
+  if (!n.ok) { $('error').textContent = n.error; $('name').focus(); return; }
+  if (!form.age) { $('error').textContent = 'Elige tu edad.'; return; }
+  const profile = { name: n.name, hero: form.hero, age: form.age, ops: Object.keys(OPS).filter((o) => form.ops.includes(o)) };
+  store.saveProfile(profile);
+  startRun(profile, $('training').checked);
+});
+
+// ---------- Partida ----------
+function stageRect() {
+  const r = $(run ? 'stage' : 'logo').getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
+}
+
+function startRun(profile, training) {
+  sound.unlock();
+  document.activeElement?.blur();
+  $('home').hidden = true;
+  $('game').hidden = false;
+  closeDialog();
+  paused = false;
+  input.reset();
+  panel.reset();
+  renderer.clearFx();
+  const r = $('stage').getBoundingClientRect();
+  run = new Run({ profile, training, emit: onEvent, portrait: () => { const s = $('stage').getBoundingClientRect(); return (s.width ? s : r).height > (s.width ? s : r).width * 1.02; } });
+  syncStage();
+  if (!settings.tutorial) { settings.tutorial = true; store.saveSettings(settings); openDialog('tutorial', dialogs.help(true)); }
+}
+function syncStage() { $('game').classList.toggle('boss', run.stage.kind === 'boss'); panel.reset(); input.reset(); }
+
+function goHome() {
+  run = null;
+  paused = false;
+  $('game').hidden = true;
+  $('home').hidden = false;
+  closeDialog();
+  renderer.clearFx();
+  fillForm(store.loadProfile());
+}
+
+function onEvent(type, d) {
+  if (!run) return;
+  renderer.onEvent(type, d, run);
+  sound.play(type, d);
+  if (navigator.vibrate && document.body.classList.contains('touch') && !settings.mute && ['heartLost', 'stunned', 'bossHit'].includes(type)) navigator.vibrate(60);
+  if (type === 'wrong') { panel.showSolution(d.q); say(`La respuesta era ${d.q.answer}`); }
+  if (type === 'bossLaugh') panel.showSolution(d.q);
+  if (type === 'levelDone') openDialog('level', dialogs.levelDone(run, { ...d, planet: themeFor(run.bossesBeaten).name }));
+  if (type === 'gameOver') showGameOver();
+}
+const say = (t) => { $('live').textContent = t; };
+
+async function showGameOver() {
+  const board = boardKey(run.band.id, run.profile.ops);
+  openDialog('over', dialogs.gameOver(run, await ranking.standing(board, run.profile.name, run.score.points)));
+}
+async function saveScore(name) {
+  const board = boardKey(run.band.id, run.profile.ops), points = run.score.points;
+  const result = await ranking.save(board, { name, points, level: run.level });
+  store.saveProfile({ ...run.profile, name });
+  run.profile.name = name;
+  openDialog('saved', dialogs.saved(run, name, await ranking.standing(board, name, points), await ranking.list(board), result, store.temporaryStorage));
+}
+async function showRanking(band, op) {
+  if (op !== 'mezcla' && !opsForBand(BANDS.findIndex((b) => b.id === band)).includes(op)) op = 'mezcla';
+  openDialog('ranking', dialogs.ranking(band, op, await ranking.list(`${band}|${op}`), $('name').value.trim()));
+}
+
+// ---------- Diálogos ----------
+function openDialog(kind, html) {
+  dialogKind = kind;
+  $('dialog').innerHTML = html;
+  $('veil').classList.toggle('solid', kind === 'pause'); // en pausa no se pueden mirar las operaciones
+  $('veil').hidden = false;
+  $('dialog').scrollTop = 0;
+  input.reset();
+  ($('dialog').querySelector('.btn.go') || $('dialog')).focus({ preventScroll: true });
+}
+function closeDialog() { dialogKind = null; $('veil').hidden = true; $('dialog').innerHTML = ''; }
+function pause() { if (playing() && !run.over) { paused = true; openDialog('pause', dialogs.pause()); } }
+
+const dialogActions = {
+  close: closeDialog,
+  resume() { paused = false; closeDialog(); },
+  next() { closeDialog(); renderer.clearFx(); run.nextLevel(); syncStage(); },
+  again() { startRun(run.profile, run.training); },
+  home: goHome,
+  quit() { paused = false; closeDialog(); run.finish('fin'); },
+};
+$('dialog').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { sound.unlock(); sound.play('click'); dialogActions[b.dataset.do](); } });
+$('dialog').addEventListener('change', (e) => { if (e.target.dataset.rank) { const v = (k) => $('dialog').querySelector(`[data-rank=${k}]`).value; showRanking(v('band'), v('op')); } });
+$('dialog').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const field = $('dialog').querySelector('#saveName'), n = checkName(field.value);
+  if (n.ok) saveScore(n.name); else { $('dialog').querySelector('.error').textContent = n.error; field.focus(); }
+});
+addEventListener('keydown', (e) => {
+  if (!dialogKind) return;
+  if (e.key === 'Escape') { if (dialogKind === 'pause') { e.preventDefault(); dialogActions.resume(); } else if (['help', 'ranking'].includes(dialogKind)) closeDialog(); }
+  if (e.key === 'Tab') { // el foco no sale del diálogo
+    const all = [...$('dialog').querySelectorAll('button, input, select')], i = all.indexOf(document.activeElement);
+    if (all.length && (e.shiftKey ? i <= 0 : i === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+  }
+}, true);
+
+// ---------- Acciones ----------
+const actions = {
+  bomb() { if (run.stage.kind === 'arena') run.stage.placeBomb(); },
+  detonate() { run.stage.detonate?.(); },
+  aimNext() { run.stage.aimNext?.(); },
+  digit(n) {
+    const s = run.stage;
+    if (s.kind !== 'arena' || run.band.answer !== 'typed') return;
+    if (!s.target) { s.aimNext(); if (!s.target) return; panel.render(run); }
+    if (panel.buffer.length < 6) panel.buffer = panel.buffer === '0' ? String(n) : panel.buffer + n;
+    sound.play('click');
+  },
+  erase() { panel.buffer = panel.buffer.slice(0, -1); },
+  submit() { if (run.stage.kind === 'arena' && run.stage.target && panel.buffer) { const v = Number(panel.buffer); panel.buffer = ''; run.stage.answer(v); } },
+  option(i) {
+    const s = run.stage;
+    if (s.kind === 'boss') s.throwBomb(i);
+    else if (s.target?.q.options?.[i] !== undefined) s.answer(s.target.q.options[i]);
+  },
+  pause,
+};
+const input = new Input({ joystick: $('joy'), knob: $('knob'), actions, active: playing });
+
+// Los botones responden al tocar, no al soltar. El clic sin puntero cubre lectores de pantalla.
+function press(e) {
+  const b = e.target.closest('button');
+  if (!b || !playing()) return;
+  if (e.type === 'click' && e.detail !== 0) return;
+  e.preventDefault();
+  sound.unlock();
+  const { act, digit, option } = b.dataset;
+  if (act) actions[act](); else if (digit) actions.digit(Number(digit)); else if (option && !b.disabled) actions.option(Number(option));
+}
+for (const id of ['panel', 'actions']) for (const t of ['pointerdown', 'click']) $(id).addEventListener(t, press);
+$('fx').addEventListener('pointerdown', (e) => {
+  if (!playing() || run.stage.kind !== 'arena') return;
+  const a = renderer.pick(run.stage, e.clientX, e.clientY);
+  if (a) run.stage.aim(a);
+});
+$('pause').innerHTML = icon('pausa', 24);
+$('pause').addEventListener('click', pause);
+const drawMute = () => { $('mute').innerHTML = icon(settings.mute ? 'mudo' : 'sonido', 24); $('mute').setAttribute('aria-label', settings.mute ? 'Activar sonido' : 'Silenciar'); };
+$('mute').addEventListener('click', () => { settings.mute = sound.mute = !settings.mute; store.saveSettings(settings); drawMute(); });
+drawMute();
+
+const setTouch = () => document.body.classList.add('touch');
+if (matchMedia('(pointer: coarse)').matches) setTouch();
+addEventListener('pointerdown', (e) => { sound.unlock(); if (e.pointerType === 'touch') setTouch(); }, true);
+document.addEventListener('contextmenu', (e) => { if (run) e.preventDefault(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('resize', () => { renderer.resize(); panel.key = ''; });
+
+// ---------- Bucle ----------
+const STEP = 1 / 60;
+let last = performance.now(), rest = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (playing()) {
+    rest += dt;
+    while (rest >= STEP && playing()) { rest -= STEP; run.update(STEP, input.direction); }
+  } else rest = 0;
+  if (run) {
+    hud.render(run);
+    panel.render(run);
+    const loaded = run.stage.player.loaded, label = `BOMBA${loaded ? `<b>${loaded.value}</b>` : ''}<kbd>Espacio</kbd>`;
+    if ($('bomb').dataset.label !== label) { $('bomb').dataset.label = label; $('bomb').innerHTML = label; }
+    $('detonate').hidden = !run.stats.detonator || run.stage.kind === 'boss';
+  }
+  renderer.frame(Math.min(dt, 0.05), { run, rect: stageRect(), hero: form.hero });
+}
+fillForm(store.loadProfile());
+requestAnimationFrame(loop);
+
+// Ayuda para pruebas, solo en local.
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.boomath = { get run() { return run; }, renderer, panel, syncStage, ranking };
