@@ -3,7 +3,7 @@ const DIR_KEYS = { ArrowRight: [1, 0], KeyD: [1, 0], ArrowLeft: [-1, 0], KeyA: [
 export const CHOICE_KEYS = ['Z', 'X', 'C', 'V', 'B'];
 
 export class Input {
-  /** actions: bomb, detonate, aimNext, digit(n), erase, submit, option(i), pause. active(): si se está jugando. */
+  /** actions: bomb, detonate, digit(n), option(i), pause. active(): si se está jugando. */
   constructor({ joystick, knob, actions, active }) {
     this.keys = [];
     this.stick = null;
@@ -16,14 +16,11 @@ export class Input {
       if (e.code === 'Space') run = actions.bomb;
       else if (digit) run = () => actions.digit(Number(digit[1]));
       else if (choice >= 0) run = () => actions.option(choice);
-      else if (e.code === 'Backspace' || e.code === 'Delete') run = actions.erase;
-      else if (e.code === 'Enter' || e.code === 'NumpadEnter') run = actions.submit;
-      else if (e.code === 'Tab' || e.code === 'KeyQ') run = actions.aimNext;
       else if (e.code === 'KeyE') run = actions.detonate;
       else if (e.code === 'Escape' || e.code === 'KeyP') run = actions.pause;
       if (!run) return;
       e.preventDefault();
-      if (!e.repeat || e.code === 'Backspace') run();
+      if (!e.repeat) run();
     });
     addEventListener('keyup', (e) => { this.keys = this.keys.filter((k) => k !== e.code); });
     addEventListener('blur', () => this.reset());

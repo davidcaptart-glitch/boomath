@@ -1,5 +1,5 @@
 // Textos y tablas de los diálogos. Los apodos siempre pasan por esc().
-import { BANDS, ITEMS } from '../config.js';
+import { BANDS, DIFFICULTIES, ITEMS } from '../config.js';
 import { OPS } from '../math/operations.js';
 import { icon } from './icons.js';
 import { clock, fmt } from './hud.js';
@@ -8,6 +8,7 @@ export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 export const opsLabel = (ops) => (ops.length === 1 ? OPS[ops[0]].name : 'Mezcla');
 
 const NEW_ALIEN = {
+  3: 'Murciélago: rápido y sin operación. Cae con cualquier bomba.',
   2: 'Rojo: te persigue sin descanso.', 4: 'Amarillo: muy rápido y cambia de dirección.', 6: 'Azul: atraviesa los bloques de madera.',
   8: 'Morado: aguanta dos bombas y cambia de operación tras la primera.', 11: 'Naranja: patea las bombas hacia ti.',
 };
@@ -15,13 +16,14 @@ const NEW_ALIEN = {
 export const help = (first) => `
   <h2 id="dialogTitle">${first ? 'Tu primera misión' : 'Cómo jugar'}</h2>
   <ul class="help">
-    <li>${icon('diana', 30)}<span><b>Toca un alienígena</b> y resuelve su operación. El tiempo irá más lento.</span></li>
-    <li>${icon('bomba', 30)}<span>Si aciertas, tu bomba se carga con ese número. <b>Ponla cerca de él</b> y aléjate de las casillas rojas.</span></li>
-    <li>${icon('alcance', 30)}<span>Los que tienen ese resultado tiemblan y van despacio: ¡cázalos! Los demás <b>irán a por ti</b>.</span></li>
-    <li>${icon('escudo', 30)}<span>Rompe bloques y cofres para encontrar mejoras. Sin cargar, la bomba solo rompe y aturde.</span></li>
+    <li>${icon('diana', 30)}<span>Cada alienígena lleva una operación. <b>Busca su resultado</b> entre los números azules del suelo y písalo.</span></li>
+    <li>${icon('bomba', 30)}<span><b>Pon la bomba con ese número</b> cerca de él y aléjate de las casillas rojas.</span></li>
+    <li>${icon('alcance', 30)}<span>Si el número no es el suyo, <b>se cabrea y va a por ti</b> unos segundos. ¡Derrótalo en caliente y ganas más!</span></li>
+    <li>${icon('escudo', 30)}<span>Rompe bloques y cofres para encontrar mejoras y más números. </span></li>
+    <li>${icon('detonador', 30)}<span>Los monstruos <b>sin operación</b> caen con cualquier bomba. Sin número, la bomba solo aturde a los demás. ¡Derrótalos a todos!</span></li>
     <li>${icon('corazon', 30)}<span>Cada 5 niveles hay un jefe: lánzale la bomba correcta antes de que acabe el tiempo.</span></li>
   </ul>
-  ${first ? '' : `<p class="note">Ordenador: flechas o WASD para moverte, Espacio para la bomba, Tab para apuntar, números e Intro para responder, E para detonar, P para pausar. Móvil y tableta: joystick, botón de bomba y toques.</p>
+  ${first ? '' : `<p class="note">Ordenador: flechas o WASD para moverte, Espacio para la bomba, 1 a 3 para cargar un número, 0 para guardarlo, E para detonar, P para pausar. Móvil y tableta: joystick, botón de bomba y tocar tus números. Con las manos llenas, párate sobre un número para cambiarlo por el tuyo.</p>
   <p class="note">Mejoras: ${Object.keys(ITEMS).map((k) => `${icon(k, 18)} ${{ bomba: 'bomba extra', alcance: 'más alcance', botas: 'velocidad', congelar: 'congelar', guante: 'empujar bombas', detonador: 'detonar a distancia', escudo: 'escudo', corazon: 'vida' }[k]}`).join(' · ')}</p>`}
   <button class="btn go" data-do="${first ? 'resume' : 'close'}">${first ? '¡A por ellos!' : 'Entendido'}</button>`;
 
@@ -69,13 +71,14 @@ export function table(rows, me) {
 }
 
 export const saved = (run, name, standing, rows, result, temporary) => `<h2 id="dialogTitle">Ranking ${run.band.id} años</h2>
-  <p>${opsLabel(run.profile.ops)}${result.improved ? ' · ¡Nueva marca guardada!' : ` · Tu mejor marca sigue siendo ${fmt(result.best)}.`}</p>
+  <p>${run.difficulty.name} · ${opsLabel(run.profile.ops)}${result.improved ? ' · ¡Nueva marca guardada!' : ` · Tu mejor marca sigue siendo ${fmt(result.best)}.`}</p>
   ${temporary ? '<p class="note">Este navegador no deja guardar datos: el ranking se borrará al cerrar.</p>' : ''}
   ${rivalLine(standing)}${table(rows, name)}
   <button class="btn go" data-do="again">Jugar otra vez</button><button class="link" data-do="home">Volver al inicio</button>`;
 
-export const ranking = (band, op, rows, me) => `<h2 id="dialogTitle">Ranking de este dispositivo</h2>
+export const ranking = (band, difficulty, op, rows, me) => `<h2 id="dialogTitle">Ranking de este dispositivo</h2>
   <div class="row"><select data-rank="band" aria-label="Edad">${BANDS.map((b) => `<option ${b.id === band ? 'selected' : ''} value="${b.id}">${b.id} años</option>`).join('')}</select>
-  <select data-rank="op" aria-label="Operaciones"><option value="mezcla">Mezcla</option>${Object.entries(OPS).filter(([, o]) => o.from <= BANDS.findIndex((b) => b.id === band)).map(([k, o]) => `<option ${k === op ? 'selected' : ''} value="${k}">${o.name}</option>`).join('')}</select></div>
+  <select data-rank="difficulty" aria-label="Dificultad">${Object.values(DIFFICULTIES).map((d) => `<option ${d.id === difficulty ? 'selected' : ''} value="${d.id}">${d.name}</option>`).join('')}</select></div>
+  <div class="row one"><select data-rank="op" aria-label="Operaciones"><option value="mezcla">Mezcla</option>${Object.entries(OPS).filter(([, o]) => o.from <= BANDS.findIndex((b) => b.id === band)).map(([k, o]) => `<option ${k === op ? 'selected' : ''} value="${k}">${o.name}</option>`).join('')}</select></div>
   ${table(rows, me)}<button class="btn go" data-do="close">Cerrar</button>`;
 export { clock };

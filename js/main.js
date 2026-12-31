@@ -1,4 +1,4 @@
-import { BANDS, HEROES, bandForAge } from './config.js';
+import { BANDS, DIFFICULTIES, HEROES, bandForAge } from './config.js';
 import { Run } from './game/run.js';
 import { Renderer } from './render/renderer.js';
 import { themeFor } from './render/themes.js';
@@ -31,10 +31,10 @@ const playing = () => !!run && !paused && !dialogKind;
 
 // ---------- Portada ----------
 const DEFAULT_OPS = ['suma', 'resta', 'multi'];
-let form = { hero: 'nova', age: null, ops: [...DEFAULT_OPS] };
+let form = { hero: 'nova', age: null, difficulty: 'medio', ops: [...DEFAULT_OPS] };
 
 function fillForm(p) {
-  form = p ? { hero: p.hero, age: p.age, ops: [...p.ops] } : { hero: form.hero, age: null, ops: [...DEFAULT_OPS] };
+  form = p ? { hero: p.hero, age: p.age, difficulty: p.difficulty, ops: [...p.ops] } : { hero: form.hero, age: null, difficulty: 'medio', ops: [...DEFAULT_OPS] };
   $('name').value = p?.name || '';
   $('hello').textContent = p ? `¡Hola otra vez, ${p.name}!` : '¿Quién juega?';
   $('otherPlayer').hidden = !p;
@@ -47,12 +47,16 @@ function drawForm() {
   if (!form.ops.length) form.ops = available.filter((o) => DEFAULT_OPS.includes(o));
   $('heroes').innerHTML = Object.entries(HEROES).map(([k, name]) => `<button type="button" data-hero="${k}" aria-pressed="${form.hero === k}">${icon(k, 36)}${name}</button>`).join('');
   $('ages').innerHTML = Array.from({ length: 12 }, (_, i) => i + 5).map((a) => `<button type="button" data-age="${a}" aria-pressed="${form.age === a}">${a === 16 ? '16+' : a}</button>`).join('');
+  const tip = form.age ? store.suggestDifficulty(store.loadLast($('name').value), BANDS[band].id) : null;
+  $('levels').innerHTML = Object.values(DIFFICULTIES).map((d) => `<button type="button" data-level="${d.id}" aria-pressed="${form.difficulty === d.id}">${d.name}${d.id === tip ? '<small>Sugerida</small>' : ''}</button>`).join('');
   $('ops').innerHTML = available.map((k) => `<button type="button" data-op="${k}" aria-pressed="${form.ops.includes(k)}" style="--c:${OPS[k].color}"><i>${OPS[k].sym}</i>${OPS[k].name}</button>`).join('');
   $('allOps').textContent = form.ops.length === available.length ? 'Solo una' : 'Todas';
-  $('board').textContent = form.age ? `Ranking: ${BANDS[band].id} años · ${dialogs.opsLabel(form.ops)}` : 'Elige tu edad para ver todas tus operaciones.';
+  $('board').textContent = form.age ? `Ranking: ${BANDS[band].id} años · ${DIFFICULTIES[form.difficulty].name} · ${dialogs.opsLabel(form.ops)}` : 'Elige tu edad para ver todas tus operaciones.';
 }
 $('heroes').addEventListener('click', (e) => { const k = e.target.closest('[data-hero]')?.dataset.hero; if (k) { form.hero = k; drawForm(); $('heroes').querySelector(`[data-hero=${k}]`).focus(); sound.play('pickup', {}); } });
 $('ages').addEventListener('click', (e) => { const b = e.target.closest('[data-age]'); if (b) { form.age = Number(b.dataset.age); $('error').textContent = ''; drawForm(); $('ages').querySelector(`[data-age="${form.age}"]`).focus(); } });
+$('levels').addEventListener('click', (e) => { const k = e.target.closest('[data-level]')?.dataset.level; if (k) { form.difficulty = k; drawForm(); $('levels').querySelector(`[data-level=${k}]`).focus(); } });
+$('name').addEventListener('input', drawForm); // la sugerencia depende del apodo
 $('ops').addEventListener('click', (e) => {
   const op = e.target.closest('[data-op]')?.dataset.op;
   if (!op) return;
@@ -65,13 +69,13 @@ $('ops').addEventListener('click', (e) => {
 $('allOps').addEventListener('click', () => { const all = opsForBand(form.age ? BANDS.indexOf(bandForAge(form.age)) : 0); form.ops = form.ops.length === all.length ? [all[0]] : all; drawForm(); });
 $('otherPlayer').addEventListener('click', () => { store.forgetProfile(); fillForm(null); $('name').focus(); });
 $('showHelp').addEventListener('click', () => openDialog('help', dialogs.help(false)));
-$('showRanking').addEventListener('click', () => showRanking(form.age ? bandForAge(form.age).id : BANDS[0].id, form.ops.length === 1 ? form.ops[0] : 'mezcla'));
+$('showRanking').addEventListener('click', () => showRanking(form.age ? bandForAge(form.age).id : BANDS[0].id, form.difficulty, form.ops.length === 1 ? form.ops[0] : 'mezcla'));
 $('form').addEventListener('submit', (e) => {
   e.preventDefault();
   const n = checkName($('name').value);
   if (!n.ok) { $('error').textContent = n.error; $('name').focus(); return; }
   if (!form.age) { $('error').textContent = 'Elige tu edad.'; return; }
-  const profile = { name: n.name, hero: form.hero, age: form.age, ops: Object.keys(OPS).filter((o) => form.ops.includes(o)) };
+  const profile = { name: n.name, hero: form.hero, age: form.age, difficulty: form.difficulty, ops: Object.keys(OPS).filter((o) => form.ops.includes(o)) };
   store.saveProfile(profile);
   startRun(profile, $('training').checked);
 });
@@ -114,7 +118,8 @@ function onEvent(type, d) {
   renderer.onEvent(type, d, run);
   sound.play(type, d);
   if (navigator.vibrate && document.body.classList.contains('touch') && !settings.mute && ['heartLost', 'stunned', 'bossHit'].includes(type)) navigator.vibrate(60);
-  if (type === 'wrong') { panel.showSolution(d.q); say(`La respuesta era ${d.q.answer}`); }
+  if (type === 'grab') say(`Llevas el ${d.value}`);
+  if (type === 'angry') say(`${d.q.text} no da ese número`);
   if (type === 'bossLaugh') panel.showSolution(d.q);
   if (type === 'levelDone') openDialog('level', dialogs.levelDone(run, { ...d, planet: themeFor(run.bossesBeaten).name }));
   if (type === 'gameOver') showGameOver();
@@ -122,19 +127,21 @@ function onEvent(type, d) {
 const say = (t) => { $('live').textContent = t; };
 
 async function showGameOver() {
-  const board = boardKey(run.band.id, run.profile.ops);
+  // Dejar la partida a medias no baja la sugerencia.
+  if (run.over !== 'fin' || run.level >= 5) store.saveLast(run.profile.name, { band: run.band.id, difficulty: run.difficulty.id, level: run.level });
+  const board = boardKey(run.band.id, run.difficulty.id, run.profile.ops);
   openDialog('over', dialogs.gameOver(run, await ranking.standing(board, run.profile.name, run.score.points)));
 }
 async function saveScore(name) {
-  const board = boardKey(run.band.id, run.profile.ops), points = run.score.points;
+  const board = boardKey(run.band.id, run.difficulty.id, run.profile.ops), points = run.score.points;
   const result = await ranking.save(board, { name, points, level: run.level });
   store.saveProfile({ ...run.profile, name });
   run.profile.name = name;
   openDialog('saved', dialogs.saved(run, name, await ranking.standing(board, name, points), await ranking.list(board), result, store.temporaryStorage));
 }
-async function showRanking(band, op) {
+async function showRanking(band, difficulty, op) {
   if (op !== 'mezcla' && !opsForBand(BANDS.findIndex((b) => b.id === band)).includes(op)) op = 'mezcla';
-  openDialog('ranking', dialogs.ranking(band, op, await ranking.list(`${band}|${op}`), $('name').value.trim()));
+  openDialog('ranking', dialogs.ranking(band, difficulty, op, await ranking.list(`${band}|${difficulty}|${op}`), $('name').value.trim()));
 }
 
 // ---------- Diálogos ----------
@@ -160,7 +167,7 @@ const dialogActions = {
   quit() { paused = false; closeDialog(); run.finish('fin'); },
 };
 $('dialog').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { sound.unlock(); sound.play('click'); dialogActions[b.dataset.do](); } });
-$('dialog').addEventListener('change', (e) => { if (e.target.dataset.rank) { const v = (k) => $('dialog').querySelector(`[data-rank=${k}]`).value; showRanking(v('band'), v('op')); } });
+$('dialog').addEventListener('change', (e) => { if (e.target.dataset.rank) { const v = (k) => $('dialog').querySelector(`[data-rank=${k}]`).value; showRanking(v('band'), v('difficulty'), v('op')); } });
 $('dialog').addEventListener('submit', (e) => {
   e.preventDefault();
   const field = $('dialog').querySelector('#saveName'), n = checkName(field.value);
@@ -179,21 +186,8 @@ addEventListener('keydown', (e) => {
 const actions = {
   bomb() { if (run.stage.kind === 'arena') run.stage.placeBomb(); },
   detonate() { run.stage.detonate?.(); },
-  aimNext() { run.stage.aimNext?.(); },
-  digit(n) {
-    const s = run.stage;
-    if (s.kind !== 'arena' || run.band.answer !== 'typed') return;
-    if (!s.target) { s.aimNext(); if (!s.target) return; panel.render(run); }
-    if (panel.buffer.length < 6) panel.buffer = panel.buffer === '0' ? String(n) : panel.buffer + n;
-    sound.play('click');
-  },
-  erase() { panel.buffer = panel.buffer.slice(0, -1); },
-  submit() { if (run.stage.kind === 'arena' && run.stage.target && panel.buffer) { const v = Number(panel.buffer); panel.buffer = ''; run.stage.answer(v); } },
-  option(i) {
-    const s = run.stage;
-    if (s.kind === 'boss') s.throwBomb(i);
-    else if (s.target?.q.options?.[i] !== undefined) s.answer(s.target.q.options[i]);
-  },
+  digit(n) { run.stage.select?.(n - 1); },
+  option(i) { run.stage.throwBomb?.(i); },
   pause,
 };
 const input = new Input({ joystick: $('joy'), knob: $('knob'), actions, active: playing });
@@ -205,15 +199,10 @@ function press(e) {
   if (e.type === 'click' && e.detail !== 0) return;
   e.preventDefault();
   sound.unlock();
-  const { act, digit, option } = b.dataset;
-  if (act) actions[act](); else if (digit) actions.digit(Number(digit)); else if (option && !b.disabled) actions.option(Number(option));
+  const { act, slot, option } = b.dataset;
+  if (act) actions[act](); else if (slot) actions.digit(Number(slot) + 1); else if (option && !b.disabled) actions.option(Number(option));
 }
 for (const id of ['panel', 'actions']) for (const t of ['pointerdown', 'click']) $(id).addEventListener(t, press);
-$('fx').addEventListener('pointerdown', (e) => {
-  if (!playing() || run.stage.kind !== 'arena') return;
-  const a = renderer.pick(run.stage, e.clientX, e.clientY);
-  if (a) run.stage.aim(a);
-});
 $('pause').innerHTML = icon('pausa', 24);
 $('pause').addEventListener('click', pause);
 function toggleMute() { settings.mute = sound.mute = !settings.mute; store.saveSettings(settings); drawMute(); }
@@ -242,7 +231,7 @@ function loop(now) {
   if (run) {
     hud.render(run);
     panel.render(run);
-    const loaded = run.stage.player.loaded, label = `BOMBA${loaded ? `<b>${loaded.value}</b>` : ''}<kbd>Espacio</kbd>`;
+    const loaded = run.stage.loaded ?? null, label = `BOMBA${loaded !== null ? `<b>${loaded}</b>` : ''}<kbd>Espacio</kbd>`;
     if ($('bomb').dataset.label !== label) { $('bomb').dataset.label = label; $('bomb').innerHTML = label; }
     $('detonate').hidden = !run.stats.detonator || run.stage.kind === 'boss';
   }

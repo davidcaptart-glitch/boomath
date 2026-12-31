@@ -177,8 +177,12 @@ function cleanWrong(answer, candidates) {
   return out;
 }
 
-/** Opciones barajadas: la correcta y n-1 errores, prefiriendo los más plausibles. */
-export function makeOptions(question, n, rng) {
-  const wrong = rng.shuffle(question.wrong.slice(0, Math.max(n - 1, 4))).slice(0, n - 1);
-  return rng.shuffle([question.answer, ...wrong]);
+/** n errores plausibles. spread: 'cerca' (pegados al correcto), 'normal' o 'lejos'. */
+export function pickWrong(question, n, spread, rng) {
+  const { answer, wrong } = question, gap = (v) => Math.abs(v - answer);
+  const list = spread === 'normal' ? wrong : [...wrong].sort((a, b) => (spread === 'cerca' ? gap(a) - gap(b) : gap(b) - gap(a)));
+  return rng.shuffle(list.slice(0, Math.max(n, 4))).slice(0, n);
 }
+
+/** Opciones barajadas: la correcta y n-1 errores. */
+export const makeOptions = (question, n, rng, spread = 'normal') => rng.shuffle([question.answer, ...pickWrong(question, n - 1, spread, rng)]);

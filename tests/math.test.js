@@ -69,13 +69,20 @@ test('las franjas cubren las edades y acaban en 16+', () => {
   assert.ok(!opsForBand(0).includes('raiz') && opsForBand(5).length === Object.keys(OPS).length);
 });
 
-test('racha ×1 a ×5, rapidez, teclear y cambio de operación', () => {
-  const s = new Score({ mixed: true });
-  assert.equal(s.correct({ op: 'suma', seconds: 99, typed: false }), 100);
-  assert.equal(s.correct({ op: 'suma', seconds: 0, typed: false }), 250);
-  assert.equal(s.correct({ op: 'resta', seconds: 99, typed: true }), 385);
-  for (let i = 0; i < 5; i++) s.correct({ op: 'resta', seconds: 99, typed: false });
-  assert.equal(s.multiplier, 5);
-  s.fail();
-  assert.equal(s.multiplier, 1);
+test('racha ×1 a ×5, cabreo, varios de golpe y cambio de operación', () => {
+  const s = new Score({ mixed: true }), hit = (o) => s.alien({ op: 'suma', angry: false, combo: 1, ...o });
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(() => hit()), [100, 200, 300, 400, 500, 500]);
+  assert.equal(hit({ angry: true, combo: 2 }), 650);
+  assert.equal(hit({ op: 'multi' }), 525);
+  s.fail(); assert.equal(s.multiplier, 1); assert.equal(s.bestStreak, 8);
+});
+
+test('falsos: distintos del correcto y más pegados cuanto más difícil', async () => {
+  const { pickWrong } = await import('../js/math/operations.js');
+  const rng = makeRng(5), mean = { cerca: 0, normal: 0, lejos: 0 };
+  for (let i = 0; i < 600; i++) {
+    const q = makeQuestion('multi', 2, 0.5, rng);
+    for (const k of Object.keys(mean)) for (const v of pickWrong(q, 2, k, rng)) { assert.notEqual(v, q.answer); mean[k] += Math.abs(v - q.answer); }
+  }
+  assert.ok(mean.cerca < mean.normal && mean.normal < mean.lejos, JSON.stringify(mean));
 });

@@ -16,6 +16,9 @@ const LETTERS = {
   T: ['11111', '..1..', '..1..', '..1..', '..1..'], H: ['1...1', '1...1', '11111', '1...1', '1...1'],
 };
 
+// Huecos para las burbujas, en anchos y altos de burbuja.
+const LABEL_SLOTS = [0, -0.6, 0.6, -1.1, 1.1, -1.7, 1.7].flatMap((y) => [0, -0.35, 0.35, -0.7, 0.7, -1.1, 1.1, -1.6, 1.6].map((x) => [x, y])).concat([-2.4, 2.4, 3.1, -3.1].flatMap((y) => [0, -0.6, 0.6, -1.2, 1.2].map((x) => [x, y])));
+
 export class Renderer {
   constructor(canvas3d, canvas2d) {
     this.g = new Scene3D(canvas3d);
@@ -86,10 +89,12 @@ export class Renderer {
   onEvent(type, d, run) {
     const th = this.theme || THEMES[0], bossY = run?.stage.kind === 'boss';
     switch (type) {
-      case 'correct': this.float(d.points ? `+${d.points}` : '¡Cargada!', d.x, 1.5, d.y, '#ffe14d', 26); break;
+      case 'grab': this.float(String(d.value), d.x, 1.2, d.y, '#9fd0ff', 22); this.burst(d.x, 0.3, d.y, '#9fd0ff', 6, 1.5); break;
+      case 'angry': this.float('¡GRRR!', d.x, 1.5, d.y, '#ff6a5c', 26); this.burst(d.x, 0.8, d.y, '#ff2a1f', 12, 3); this.bump(0.1); break;
+      case 'numberBack': this.burst(d.x, 0.2, d.y, '#2f8fff', 8, 2); break;
       case 'explode': for (const c of d.cells) this.burst(c.x, 0.4, c.y, Math.random() < 0.5 ? '#ff8a26' : '#ffe14d', 3, 2.5); this.bump(0.16); break;
       case 'brick': this.burst(d.x, 0.4, d.y, d.chest ? '#ffd23f' : th.brick, 9); break;
-      case 'kill': this.burst(d.x, 0.5, d.y, { verde: '#58d054', rojo: '#e8413c', amarillo: '#ffd12e', azul: '#3b8dff', morado: '#9a55e0', naranja: '#ff8a26' }[d.type], 22, 4); this.float(d.combo > 1 ? `¡DOBLETE ×${d.combo}!` : '+50', d.x, 1.2, d.y, d.combo > 1 ? '#7dffb0' : '#ffffff', d.combo > 1 ? 30 : 22); break;
+      case 'kill': this.burst(d.x, 0.5, d.y, models.ALIEN_COLOR[d.type], 22, 4); this.float(d.combo > 1 ? `¡×${d.combo} DE GOLPE! +${d.points}` : `${d.angry ? '¡En caliente! ' : ''}+${d.points}`, d.x, 1.2, d.y, d.combo > 1 ? '#7dffb0' : '#ffe14d', d.combo > 1 ? 30 : 22); break;
       case 'crack': this.burst(d.x, 0.8, d.y, '#a9b4c6', 14); this.float('¡Uno más!', d.x, 1.4, d.y, '#ffffff', 22); break;
       case 'pickup': this.float(d.note === 'max' ? '¡Al máximo! +25' : `+${d.points}`, d.x, 1.2, d.y, '#7dffb0', 22); this.burst(d.x, 0.5, d.y, '#fff3b0', 8); break;
       case 'itemLost': this.burst(d.x, 0.4, d.y, '#7d8798', 6); break;
@@ -209,6 +214,11 @@ export class Renderer {
       g.box(ROOT, x, top, z, 0.92, 0.03, 0.92, '#ff2f2f', MAT.glow, { alpha: a });
     }
 
+    for (const n of stage.numbers.tiles) {
+      const h = 0.09 + Math.sin(t * 3 + n.x + n.y) * 0.02, pop = Math.min(1, n.age * 4);
+      g.box(ROOT, n.x, h, n.y, 0.84 * pop, 0.18, 0.84 * pop, '#1f5fd6', MAT.stone);
+      g.box(ROOT, n.x, h + 0.1, n.y, 0.72 * pop, 0.08, 0.72 * pop, '#ffffff', 0, { glow: 0.55 });
+    }
     for (const it of stage.items) models.item(g, node(ROOT, it.x, 0, it.y), it.type, t);
     for (const b of stage.bombs) models.bomb(g, node(ROOT, b.x, 0, b.y), t, { hot: 1 - b.fuse / BOMB.fuse, remote: b.remote });
     for (const f of stage.flames) {
@@ -222,18 +232,17 @@ export class Renderer {
 
     for (const a of stage.aliens) {
       const still = stage.freeze > 0 || a.stun > 0;
-      const scared = !still && stage.isScared(a);
-      const n = node(ROOT, a.x + (scared ? Math.sin(t * 45 + a.id) * 0.035 : 0), 0, a.y, { ry: still ? this.facing.get(a) ?? 0 : this.turn(a, a.dir) * 0.75, rz: a.stun > 0 ? 0.16 : 0 });
+      const mad = !still && a.angry > 0;
+      const n = node(ROOT, a.x + (mad ? Math.sin(t * 50 + a.id) * 0.03 : 0), 0, a.y, { s: mad ? 1.12 : 1, ry: still ? this.facing.get(a) ?? 0 : this.turn(a, a.dir) * 0.75, rz: a.stun > 0 ? 0.16 : 0 });
       models.alien(g, n, a, still ? 0 : stage.clock);
       const flat = node(ROOT, a.x, 0, a.y);
       if (a.stun > 0) models.stars(g, flat, 1.1, t);
       if (stage.freeze > 0) g.box(flat, 0, 0.5, 0, 0.95, 1, 0.95, '#a9ecff', MAT.glow, { alpha: stage.freeze < 1.2 && Math.sin(t * 20) > 0 ? 0.2 : 0.5 });
-      if (scared) for (const s of [-1, 1]) g.box(flat, s * 0.4, 0.95 - ((t * 1.2 + s * 0.25 + 1) % 1) * 0.4, 0.2, 0.08, 0.13, 0.08, '#8fe3ff', MAT.glow); // gotas de sudor
-      if (a.shieldT > 0) g.box(flat, 0, 0.5, 0, 1.05, 1.1, 1.05, '#6f8cff', MAT.glow, { alpha: a.shieldT * 0.7 });
-      if (stage.target === a) for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        g.box(flat, x * 0.46, 0.05, z * 0.34, 0.09, 0.08, 0.26, '#ffe14d', MAT.glow);
-        g.box(flat, x * 0.34, 0.05, z * 0.46, 0.26, 0.08, 0.09, '#ffe14d', MAT.glow);
+      if (mad) { // rojo, con humo y cejas de enfado
+        g.box(flat, 0, 0.5, 0, 0.98, 1.02, 0.98, '#ff2a1f', MAT.glow, { alpha: 0.26 + 0.12 * Math.sin(t * 14) });
+        for (const s of [-1, 1]) { const k = (t * 1.6 + s * 0.25 + 1) % 1; g.box(flat, s * (0.3 + k * 0.2), 1 + k * 0.6, 0, 0.18 * (1 - k), 0.18 * (1 - k), 0.18 * (1 - k), '#f1f3fa', MAT.glow); }
       }
+      if (a.shieldT > 0) g.box(flat, 0, 0.5, 0, 1.05, 1.1, 1.05, '#6f8cff', MAT.glow, { alpha: a.shieldT * 0.7 });
     }
 
     const dying = stage.state === 'dying';
@@ -245,51 +254,62 @@ export class Renderer {
     this.drawLabels(stage, rect);
   }
 
-  /** Burbujas de operaciones: se separan entre sí y nunca salen de la zona de juego. */
+  /** Números del suelo y burbujas. Las burbujas se apartan entre sí y de los números. */
   drawLabels(stage, rect) {
-    const { ctx } = this, px = this.project(0, 0, 0).scale, size = Math.max(14, Math.min(26, px * 0.36));
-    ctx.font = `900 ${size}px ${FONT}`;
+    const { ctx } = this, px = this.project((stage.arena.cols - 1) / 2, 0, (stage.arena.rows - 1) / 2).scale, size = Math.max(13, Math.min(26, px * 0.36));
+    const width = (text, s) => { ctx.font = `900 ${s}px ${FONT}`; return ctx.measureText(text).width; };
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const list = stage.aliens.map((a) => {
-      const c = this.project(a.x, 1.25, a.y), foot = this.project(a.x, 0.9, a.y);
-      const w = ctx.measureText(a.q.text).width + size * 1.1, h = size * 1.55;
-      return { a, x: c.x, y: c.y - h * 0.35, w, h, tx: foot.x, ty: foot.y };
+    const tiles = stage.numbers.tiles.map((n) => {
+      const c = this.project(n.x, 0.24, n.y), text = String(n.value);
+      let s = px * 0.5;
+      const w = width(text, s);
+      if (w > px * 0.98) s = Math.max(12, (s * px * 0.98) / w);
+      return { x: c.x, y: c.y, w: Math.max(px * 0.7, width(text, s) + 4), h: Math.max(px * 0.55, s * 1.1), s, text, fixed: true };
     });
-    const clampAll = () => { for (const b of list) { b.x = Math.min(rect.right - b.w / 2 - 2, Math.max(rect.left + b.w / 2 + 2, b.x)); b.y = Math.min(rect.bottom - b.h / 2, Math.max(rect.top + b.h / 2, b.y)); } };
-    clampAll();
-    for (let k = 0; k < 14; k++) {
-      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-        const A = list[i], B = list[j], ox = (A.w + B.w) / 2 + 3 - Math.abs(A.x - B.x), oy = (A.h + B.h) / 2 + 3 - Math.abs(A.y - B.y);
-        if (ox <= 0 || oy <= 0) continue;
-        if (oy < ox) { const s = (A.y < B.y || (A.y === B.y && i < j) ? 1 : -1) * oy / 2; A.y -= s; B.y += s; } else { const s = (A.x <= B.x ? 1 : -1) * ox / 2; A.x -= s; B.x += s; }
-      }
-      clampAll();
-    }
-    list.sort((A, B) => (A.a === stage.target) - (B.a === stage.target));
+    const list = stage.aliens.filter((a) => a.q).map((a) => {
+      const c = this.project(a.x, 1.25, a.y), foot = this.project(a.x, 0.9, a.y), h = size * 1.5;
+      return { a, x: c.x, y: c.y - h * 0.35, w: width(a.q.text, size) + size, h, tx: foot.x, ty: foot.y };
+    });
+    // Cada burbuja prueba huecos alrededor de su alienígena y se queda con el mejor.
+    // El hueco del fotograma anterior tiene ventaja, para que no salte de un lado a otro.
+    const overlap = (A, x, y, B) => Math.max(0, (A.w + B.w) / 2 + 3 - Math.abs(x - B.x)) * Math.max(0, (A.h + B.h) / 2 + 3 - Math.abs(y - B.y));
+    this.slots ??= new WeakMap();
+    const placed = [...tiles];
     for (const b of list) {
-      const on = b.a === stage.target, color = OPS[b.a.q.op].color;
-      ctx.fillStyle = on ? '#ffe14d' : '#ffffff';
-      ctx.strokeStyle = on ? '#1d2030' : color;
-      ctx.lineWidth = 3;
+      const last = this.slots.get(b.a) ?? 0;
+      let best = null;
+      LABEL_SLOTS.forEach(([ox, oy], i) => {
+        const x = Math.min(rect.right - b.w / 2 - 3, Math.max(rect.left + b.w / 2 + 3, b.x + ox * b.w)), y = Math.min(rect.bottom - b.h / 2 - 3, Math.max(rect.top + b.h / 2 + 3, b.y + oy * b.h));
+        let cost = Math.hypot(x - b.x, y - b.y) - (i === last ? size : 0);
+        for (const o of placed) cost += overlap(b, x, y, o) * 20;
+        if (!best || cost < best.cost) best = { cost, x, y, i };
+      });
+      this.slots.set(b.a, best.i);
+      b.x = best.x; b.y = best.y;
+      placed.push(b);
+    }
+    for (const b of list) {
+      const mad = b.a.angry > 0;
+      ctx.fillStyle = mad ? '#ffd0c9' : '#ffffff';
+      ctx.strokeStyle = mad ? '#d8261b' : OPS[b.a.q.op].color;
+      ctx.lineWidth = mad ? 4 : 3;
       ctx.beginPath(); ctx.moveTo(b.x - 5, b.y + b.h / 2 - 2); ctx.lineTo(b.tx, b.ty); ctx.lineTo(b.x + 5, b.y + b.h / 2 - 2); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.beginPath(); ctx.rect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#1d2030';
-      ctx.font = `900 ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      width(b.a.q.text, size);
       ctx.fillText(b.a.q.text, b.x, b.y + size * 0.05);
-      this.bubbles.push(b);
     }
-    for (const b of stage.bombs) if (b.value !== null) { const c = this.project(b.x, 0.45, b.y + 0.3); this.outlined(String(b.value), c.x, c.y, Math.max(14, px * 0.34), '#ffe14d'); }
-    const { player } = stage;
-    if (player.loaded && stage.state !== 'dying') { const c = this.project(player.x, 1.62, player.y); this.outlined(String(player.loaded.value), c.x, c.y, Math.max(17, px * 0.42), '#ffe14d'); }
-  }
-
-  /** Alienígena bajo el dedo o el ratón (vale tocar la burbuja). */
-  pick(stage, x, y) {
-    if (!this.bubbles) return null;
-    for (const b of [...this.bubbles].reverse()) if (Math.abs(x - b.x) < b.w / 2 + 4 && Math.abs(y - b.y) < b.h / 2 + 4) return b.a;
-    let best = null, near = Infinity;
-    for (const a of stage.aliens) { const c = this.project(a.x, 0.45, a.y), d = Math.hypot(c.x - x, c.y - y); if (d < Math.max(30, c.scale * 0.8) && d < near) { best = a; near = d; } }
-    return best;
+    // Los números van encima de todo: nada los tapa.
+    for (const n of tiles) {
+      width(n.text, n.s);
+      ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, n.s * 0.22);
+      ctx.strokeStyle = '#ffffff'; ctx.strokeText(n.text, n.x, n.y);
+      ctx.fillStyle = '#123a8f'; ctx.fillText(n.text, n.x, n.y);
+    }
+    this.bubbles = list;
+    this.tileLabels = tiles;
+    for (const b of stage.bombs) if (b.value !== null) { const c = this.project(b.x, 0.45, b.y + 0.3); this.outlined(String(b.value), c.x, c.y, Math.max(14, px * 0.38), '#ffe14d'); }
+    if (stage.loaded !== null && stage.state !== 'dying') { const c = this.project(stage.player.x, 1.62, stage.player.y); this.outlined(String(stage.loaded), c.x, c.y, Math.max(19, px * 0.5), '#ffe14d'); }
   }
 
   drawBoss(run, rect) {

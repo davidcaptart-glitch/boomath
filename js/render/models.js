@@ -145,7 +145,28 @@ const ALIEN = {
     for (const s of [-1, 1]) { eye(g, n, s * 0.14, 0.64, 0.26, 0.18, 0.4); g.box(n, s * 0.36, 0.72, 0, 0.14, 0.24, 0.12, '#ffb066'); }
     g.box(n, 0.03, 0.44, 0.26, 0.26, 0.07, 0.03, WHITE);
   },
+  // Sin operación: grises y sin antenas de colores, para distinguirlos de un vistazo.
+  baba(g, n, t) {
+    const k = Math.sin(t * 6) * 0.06;
+    g.box(n, 0, 0.1, 0, 0.8 + k, 0.2, 0.7 + k, '#6d7387');
+    g.box(n, 0, 0.34 - k / 2, 0, 0.62 - k, 0.36 - k, 0.54, '#868da3', MAT.noise);
+    for (const s of [-1, 1]) g.box(n, s * 0.14, 0.38, 0.27, 0.1, 0.14, 0.04, INK);
+    g.box(n, 0, 0.23, 0.28, 0.26, 0.05, 0.03, INK);
+  },
+  murci(g, n, t) {
+    const f = node(n, 0, 0.3 + Math.sin(t * 9) * 0.07, 0), flap = Math.sin(t * 22) * 0.6;
+    g.box(f, 0, 0.2, 0, 0.4, 0.38, 0.36, '#4a4560', MAT.noise);
+    for (const s of [-1, 1]) {
+      const wing = node(f, s * 0.2, 0.26, 0, { rz: s * flap });
+      g.box(wing, s * 0.2, 0, 0, 0.4, 0.06, 0.34, '#6a6388');
+      g.box(f, s * 0.13, 0.46, 0, 0.1, 0.16, 0.1, '#4a4560');
+      g.box(f, s * 0.1, 0.24, 0.19, 0.1, 0.1, 0.03, '#ffd23f', 0, { glow: 0.5 });
+      g.box(f, s * 0.07, 0.07, 0.19, 0.05, 0.09, 0.03, WHITE);
+    }
+  },
 };
+export const ALIEN_COLOR = { verde: '#58d054', rojo: '#e8413c', amarillo: '#ffd12e', azul: '#3b8dff', morado: '#9a55e0', naranja: '#ff8a26', baba: '#868da3', murci: '#6a6388' };
+export const hasModel = (type) => type in ALIEN;
 export function alien(g, parent, a, t) { ALIEN[a.type](g, parent, t + a.id * 1.3, a); }
 
 export function bomb(g, parent, t, { hot = 0, remote = false, scale = 1 } = {}) {

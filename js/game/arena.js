@@ -40,6 +40,7 @@ export function generateArena({ level, portrait, rng, aliens }) {
   const big = level >= 8;
   const arena = portrait ? new Arena(big ? 11 : 9, 11) : new Arena(11, big ? 11 : 9);
   const { cols, rows, entry } = arena;
+  const wanted = aliens(cols * rows);
 
   // Pilares: clásica, con claros o con barreras.
   const style = level === 1 ? 'clasica' : rng.pick(['clasica', 'claros', 'barreras']);
@@ -65,10 +66,10 @@ export function generateArena({ level, portrait, rng, aliens }) {
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (dist[arena.idx(x, y)] >= 7) far.push({ x, y });
   const spawns = [];
   for (const c of rng.shuffle(far)) {
-    if (spawns.length === aliens) break;
+    if (spawns.length === wanted) break;
     if (spawns.every((s) => Math.abs(s.x - c.x) + Math.abs(s.y - c.y) >= 3)) spawns.push(c);
   }
-  for (const c of rng.shuffle(far)) if (spawns.length < aliens && !spawns.includes(c)) spawns.push(c);
+  for (const c of rng.shuffle(far)) if (spawns.length < wanted && !spawns.includes(c)) spawns.push(c);
   for (const s of spawns) {
     safe.add(arena.idx(s.x, s.y));
     const near = rng.shuffle(DIRS).filter(([dx, dy]) => arena.get(s.x + dx, s.y + dy) === FLOOR);

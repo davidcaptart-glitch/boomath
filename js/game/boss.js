@@ -14,7 +14,7 @@ export class BossStage {
   constructor(run, number) {
     Object.assign(this, { run, number, state: 'ready', stateT: 1.2, clock: 0 });
     this.hp = this.maxHp = BOSS.firstHp + number - 1;
-    this.time = Math.round((BOSS.time + BOSS.timePerBoss * (number - 1)) * (run.band.gentle ? 1.4 : 1));
+    this.time = Math.round((BOSS.time + BOSS.timePerBoss * (number - 1)) * (run.band.gentle ? 1.4 : 1) * run.difficulty.boss);
     this.timeCap = this.time + BOSS.capExtra;
     this.player = { x: (BOSS.lanes - 1) / 2, y: 0, dir: [0, -1], moving: false, invuln: 1.5, stun: 0 };
     this.attacks = [];
@@ -30,7 +30,7 @@ export class BossStage {
 
   ask() {
     const q = this.run.source.next(this.q ? [this.q.text] : []);
-    this.q = { ...q, seen: 0, options: makeOptions(q, BOSS.bombs, this.run.rng) };
+    this.q = { ...q, seen: 0, options: makeOptions(q, BOSS.bombs, this.run.rng, this.run.difficulty.spread) };
   }
 
   get canThrow() { return this.state === 'play' && !this.shot && this.player.stun <= 0; }
@@ -86,7 +86,7 @@ export class BossStage {
     const { score, source } = this.run, q = this.q;
     source.report(q.op, shot.ok, shot.seen);
     if (shot.ok) {
-      const points = score.correct({ op: q.op, seconds: shot.seen, typed: false });
+      const points = score.boss({ op: q.op, seconds: shot.seen });
       this.hp--;
       this.time = Math.min(this.timeCap, this.time + BOSS.bonus);
       this.anger = 1.2;
@@ -114,7 +114,7 @@ export class BossStage {
     this.attacks = this.attacks.filter((a) => a.t < a.warn + a.hit);
     if ((this.nextAttack -= real) > 0) return;
     const { rng, band } = this.run, n = this.number, all = [...Array(BOSS.lanes).keys()];
-    const warn = (band.gentle ? 1.7 : 1.25) - Math.min(0.35, n * 0.05);
+    const warn = ((band.gentle ? 1.7 : 1.25) - Math.min(0.35, n * 0.05)) * Math.sqrt(this.run.difficulty.boss);
     const me = Math.round(this.player.x);
     const kind = rng.pick(['meteoro', 'meteoro', ...(n >= 2 ? ['doble', 'pared'] : []), ...(n >= 3 ? ['alternos', 'pared'] : [])]);
     const push = (lanes, extra = 0) => this.attacks.push({ kind, lanes, warn: warn + extra, hit: 0.35, t: 0, fired: false });
@@ -126,7 +126,7 @@ export class BossStage {
     }
     if (kind === 'alternos') { const odd = rng.int(0, 1); push(all.filter((l) => l % 2 === odd)); push(all.filter((l) => l % 2 !== odd), 0.9); }
     this.emit('telegraph');
-    this.nextAttack = (Math.max(1.3, 2.7 - n * 0.2) + (band.gentle ? 0.8 : 0)) * (0.8 + rng.next() * 0.4);
+    this.nextAttack = (Math.max(1.3, 2.7 - n * 0.2) + (band.gentle ? 0.8 : 0)) * this.run.difficulty.boss * (0.8 + rng.next() * 0.4);
   }
 
   hurt() {

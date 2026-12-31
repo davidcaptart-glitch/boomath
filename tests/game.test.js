@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { makeRng } from '../js/core/rng.js';
 import { Run } from '../js/game/run.js';
 import { BossStage } from '../js/game/boss.js';
-import { alienRoster } from '../js/game/level.js';
+import { alienRoster, monsterCount } from '../js/game/level.js';
+import { DIFFICULTIES } from '../js/config.js';
 import { generateArena, WALL, FLOOR, BRICK, CHEST } from '../js/game/arena.js';
 
 const STILL = { dx: 0, dy: 0 };
@@ -16,18 +17,19 @@ function make(age = 10, extra = {}) {
 }
 const run4 = (run, seconds, input = STILL) => { for (let i = 0; i < seconds * 60; i++) run.update(1 / 60, input); };
 // Arena vacía con alienígenas quietos para probar explosiones.
-function lab(age = 10, aliens = []) {
-  const run = make(age), s = run.stage;
+function lab(age = 10, aliens = [], extra) {
+  const run = make(age, extra), s = run.stage;
   s.arena.cells.fill(FLOOR); s.arena.hidden.clear();
-  s.aliens = aliens.map(([x, y, answer, type = 'verde', hp = 1], id) => ({ id, type, x, y, from: { x, y }, to: { x, y }, dir: [1, 0], speed: 0, hp, stun: 0, scored: false, shieldT: 0, q: { op: 'multi', text: `${answer}`, answer, wrong: [1, 2, 3, 4], seen: 0 } }));
+  s.aliens = aliens.map(([x, y, answer, type = 'verde', hp = 1], id) => ({ id, type, x, y, from: { x, y }, to: { x, y }, dir: [1, 0], speed: 0, hp, stun: 0, shieldT: 0, angry: 0, q: answer === null ? null : { op: 'multi', text: `${answer}`, answer, wrong: [1, 2, 3, 4], seen: 0 } }));
   s.player.invuln = 0;
+  s.numbers.tiles = [];
   return run;
 }
 
 test('las arenas son conexas, con entrada libre y mejoras garantizadas', () => {
   for (let seed = 1; seed <= 300; seed++) {
     const level = 1 + (seed % 30), portrait = seed % 2 === 0;
-    const { arena, spawns } = generateArena({ level, portrait, rng: makeRng(seed), aliens: 8 });
+    const { arena, spawns } = generateArena({ level, portrait, rng: makeRng(seed), aliens: () => 8 });
     const d = arena.distances(arena.entry, { passBricks: true });
     arena.cells.forEach((c, i) => assert.ok(c === WALL || d[i] >= 0));
     assert.equal(spawns.length, 8);
@@ -45,44 +47,91 @@ test('cada tipo de alienígena debuta en su nivel', () => {
   assert.ok(alienRoster(1, 50, makeRng(1)).every((t) => t === 'verde'));
 });
 
-test('la bomba cargada derrota a todos los que comparten resultado y respeta al resto', () => {
-  const run = lab(10, [[4, 4, 24], [6, 4, 24], [5, 3, 30]]), s = run.stage;
-  s.player.x = 5; s.player.y = 4;
-  s.aim(s.aliens[0]); s.answer(24);
-  assert.equal(s.player.loaded.value, 24);
-  assert.ok(s.placeBomb());
-  s.player.x = 0; s.player.y = 8;
-  run4(run, 3.2);
-  assert.equal(s.aliens.length, 1);
-  assert.equal(s.aliens[0].q.answer, 30);
-  assert.ok(run.events.some(([t]) => t === 'numberShield'));
-  assert.equal(run.events.filter(([t]) => t === 'kill').at(-1)[1].combo, 2);
-});
+const hold = (s, ...nums) => { s.player.nums = nums; s.player.sel = 0; };
+const boom = (run, x, y, seconds = 3) => { const p = run.stage.player; p.x = x; p.y = y; assert.ok(run.stage.placeBomb()); p.x = 0; p.y = 8; p.invuln = 1e9; run4(run, seconds); };
+const profile = (difficulty, age = 10) => ({ profile: { name: 'T', age, difficulty, ops: ['multi'] } });
 
-test('la bomba sin cargar aturde; el morado aguanta dos y cambia de operación', () => {
-  const run = lab(10, [[4, 4, 24, 'morado', 2]]), s = run.stage, a = s.aliens[0];
-  s.player.x = 5; s.player.y = 4;
-  s.placeBomb(); s.player.x = 0; s.player.y = 8;
-  run4(run, 2.8);
-  assert.ok(a.stun > 0 && a.hp === 2);
-  const old = a.q;
-  s.blastAlien(a, { value: 24, kills: 0 });
-  assert.equal(a.hp, 1); assert.notEqual(a.q, old);
+test('con su número caen él y los que coinciden, caen los sin operación y se cabrea el resto', () => {
+  const run = lab(10, [[4, 4, 24], [6, 4, 24], [5, 3, 30], [5, 5, null, 'baba']]), s = run.stage;
+  hold(s, 24);
+  boom(run, 5, 4, 2.6);
+  assert.deepEqual(s.aliens.map((a) => a.q.answer), [30]);
+  assert.ok(s.aliens[0].angry > 0);
+  assert.deepEqual(s.player.nums, []);
+  assert.equal(run.score.streak, 2); // acertó a alguien: la racha sigue
+  assert.equal(run.score.points, 100 + (200 + 100) + 25);
 });
-
-test('fallar cambia la operación, rompe la racha y no carga bomba', () => {
-  const run = lab(10, [[4, 4, 24]]), s = run.stage, a = s.aliens[0];
-  run.score.streak = 4;
-  s.aim(a); s.answer(23);
-  assert.equal(run.score.streak, 0); assert.equal(s.player.loaded, null); assert.notEqual(a.q.text, '24');
-});
-
-test('repetir la misma operación no vuelve a puntuar', () => {
+test('número equivocado: nadie con operación cae, cabreo según dificultad y racha rota', () => {
+  for (const [d, seconds] of [['facil', 4], ['medio', 6], ['dificil', 8]]) {
+    const run = lab(10, [[4, 4, 24]], profile(d)), s = run.stage, a = s.aliens[0];
+    run.score.streak = 4;
+    s.blastAlien(a, { value: 23, missed: 0, right: 0, kills: 0 });
+    assert.equal(a.angry, seconds); assert.equal(s.chaseChance(a), 1);
+    run4(run, seconds + 0.1);
+    assert.equal(a.angry, 0); assert.equal(s.chaseChance(a), 0);
+  }
   const run = lab(10, [[4, 4, 24]]), s = run.stage;
-  s.aim(s.aliens[0]); s.answer(24);
-  const p = run.score.points;
-  s.aim(s.aliens[0]); s.answer(24);
-  assert.equal(run.score.points, p);
+  run.score.streak = 4; hold(s, 23); boom(run, 5, 4);
+  assert.equal(s.aliens.length, 1); assert.equal(run.score.streak, 0); assert.equal(run.score.wrong, 1);
+});
+test('cabreado va a por el jugador, cae con su número y da más', () => {
+  const run = lab(10, [[8, 0, 24]]), s = run.stage, a = s.aliens[0];
+  s.player.invuln = 1e9; a.speed = 1.2; a.angry = 60;
+  run4(run, 12);
+  assert.ok(Math.hypot(a.x - s.player.x, a.y - s.player.y) < 1.5);
+  s.blastAlien(a, { value: 24, missed: 0, right: 0, kills: 0 });
+  assert.equal(run.score.points, 150); assert.equal(s.aliens.length, 0);
+});
+test('la bomba sin número aturde con operación, mata sin operación y el morado aguanta dos', () => {
+  const run = lab(10, [[4, 4, 24, 'morado', 2], [6, 4, null, 'baba']]), s = run.stage, a = s.aliens[0];
+  boom(run, 5, 4, 2.8);
+  assert.equal(s.aliens.length, 1);
+  assert.ok(a.stun > 0 && a.hp === 2 && a.angry === 0);
+  assert.equal(run.score.points, 25);
+  const old = a.q;
+  s.blastAlien(a, { value: 24, missed: 0, right: 0, kills: 0 });
+  assert.equal(a.hp, 1); assert.notEqual(a.q, old);
+  assert.ok(s.numbers.inPlay.includes(a.q.answer));
+});
+test('inventario: 1 número hasta los 8 años y 3 desde los 9; lleno, pararse intercambia', () => {
+  for (const [age, max] of [[6, 1], [8, 1], [9, 3], [16, 3]]) {
+    const run = lab(age, [[8, 0, 24]]), s = run.stage, p = s.player;
+    p.invuln = 1e9;
+    for (let i = 0; i < 4; i++) { s.numbers.tiles = [{ x: 4, y: 4, value: 50 + i, age: 0 }]; p.x = 4; p.y = 4; run4(run, 0.1); p.x = 6; run4(run, 0.1); }
+    assert.equal(p.nums.length, max); assert.equal(s.loaded, 50);
+    s.numbers.tiles = [{ x: 4, y: 4, value: 99, age: 0 }]; p.x = 4; run4(run, 1);
+    assert.equal(s.loaded, 99); assert.equal(s.numbers.at(4, 4).value, 50);
+    s.select(p.sel); assert.equal(s.loaded, null);
+    s.select(0); assert.equal(s.loaded, p.nums[0]);
+  }
+});
+test('el resultado de cada alienígena vivo está siempre en juego y en una casilla libre', () => {
+  for (let seed = 0; seed < 60; seed++) for (const d of ['facil', 'medio', 'dificil']) {
+    const run = make(seed % 2 ? 7 : 12, { ...profile(d, seed % 2 ? 7 : 12), rng: makeRng(seed) });
+    run.level = [0, 3, 7, 18][seed % 4]; run.nextLevel();
+    const s = run.stage; s.state = 'play'; s.player.invuln = 1e9;
+    const check = () => { for (const a of s.aliens) if (a.q) assert.ok(s.numbers.inPlay.includes(a.q.answer)); for (const t of s.numbers.tiles) assert.equal(s.arena.get(t.x, t.y), FLOOR); assert.equal(new Set(s.numbers.tiles.map((t) => `${t.x},${t.y}`)).size, s.numbers.tiles.length); };
+    check();
+    s.numbers.tiles.splice(0, 3); run4(run, 0.6); check();
+  }
+});
+test('mitad con operación, mitad sin; más por nivel y dificultad, con tope', () => {
+  for (const [d, diff] of Object.entries(DIFFICULTIES)) {
+    let last = 0;
+    for (let level = 1; level <= 40; level++) {
+      const n = monsterCount(level, diff, 99);
+      assert.ok(n % 2 === 0 && n >= last && n <= 12); last = n;
+      if (level % 5) { const r = make(10, profile(d)); r.level = level - 1; r.nextLevel(); const q = r.stage.aliens.filter((a) => a.q).length; assert.equal(q * 2, r.stage.aliens.length); }
+    }
+    assert.equal(last, 12);
+  }
+  const at = (d) => monsterCount(6, DIFFICULTIES[d], 99);
+  assert.ok(at('facil') < at('medio') && at('medio') < at('dificil'));
+});
+test('en difícil cada alienígena vale ×1,5', () => {
+  const run = lab(10, [[4, 4, 24]], profile('dificil')), s = run.stage;
+  s.blastAlien(s.aliens[0], { value: 24, missed: 0, right: 0, kills: 0 });
+  assert.equal(run.score.points, 150);
 });
 
 test('9+ pierde corazón y reaparece en la entrada; los derrotados siguen derrotados', () => {
@@ -182,15 +231,6 @@ test('jefe: si se acaba el tiempo hay game over aunque queden vidas y escudo', (
   assert.equal(run.over, 'tiempo'); assert.equal(run.hearts, 3);
 });
 
-test('con bomba cargada te persiguen los que no tienen el resultado', () => {
-  const run = lab(10, [[8, 0, 24], [8, 2, 30]]), s = run.stage;
-  s.player.loaded = { value: 24 };
-  assert.equal(s.chaseChance(s.aliens[0]), 0);
-  assert.ok(s.chaseChance(s.aliens[1]) > 0.6);
-  s.player.invuln = 1e9; s.aliens[1].speed = 2;
-  run4(run, 25);
-  assert.ok(Math.hypot(s.aliens[1].x - s.player.x, s.aliens[1].y - s.player.y) < 2);
-});
 test('cada partida trae preguntas distintas y no se repiten seguidas', () => {
   const texts = (seed) => { const r = new Run({ profile: { name: 'T', age: 10, ops: ['multi', 'suma', 'divi'] }, rng: makeRng(seed) }); return Array.from({ length: 12 }, () => r.source.next().text); };
   const a = texts(1), b = texts(2);

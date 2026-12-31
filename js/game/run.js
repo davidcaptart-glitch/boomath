@@ -1,5 +1,5 @@
 // Una partida completa: niveles, vidas, mejoras y puntuación acumulada.
-import { BANDS, bandForAge, BOSS, DAMAGE, LIVES, PLAYER, POINTS } from '../config.js';
+import { BANDS, bandForAge, BOSS, DAMAGE, DIFFICULTIES, LIVES, PLAYER, POINTS } from '../config.js';
 import { makeRng } from '../core/rng.js';
 import { QuestionSource } from '../math/source.js';
 import { Score } from './score.js';
@@ -11,8 +11,9 @@ export class Run {
     Object.assign(this, { profile, training, emit, portrait, rng });
     this.band = bandForAge(profile.age);
     this.bandIndex = BANDS.indexOf(this.band);
+    this.difficulty = DIFFICULTIES[profile.difficulty] || DIFFICULTIES.medio;
     this.source = new QuestionSource({ ops: profile.ops, bandIndex: this.bandIndex, rng, adaptive: training });
-    this.score = new Score({ mixed: profile.ops.length > 1 });
+    this.score = new Score({ mixed: profile.ops.length > 1, factor: this.difficulty.points });
     this.hearts = LIVES.start;
     this.stats = { ...PLAYER.base, shield: false, glove: false, detonator: false };
     this.level = 0;

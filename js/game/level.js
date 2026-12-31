@@ -1,14 +1,15 @@
 // Lógica de un nivel de arena. No conoce el dibujo ni el DOM: avisa con emit().
-import { ALIENS, ALIEN_STUN, BOMB, chaseWhenLoaded, SCARED_SPEED, aggression, FREEZE_TIME, HURRY_FACTOR, PLAYER, POINTS } from '../config.js';
+import { ALIENS, ALIEN_STUN, MONSTERS, ANGRY_TOP_SPEED, BOMB, FREEZE_TIME, HURRY_FACTOR, PLAYER, POINTS, aggression } from '../config.js';
 import { generateArena, DIRS, FLOOR, WALL, CHEST } from './arena.js';
-import { makeOptions } from '../math/operations.js';
+import { NumberField } from './numbers.js';
 
 const cell = (e) => ({ x: Math.round(e.x), y: Math.round(e.y) });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function alienCount(band, level) {
-  const [min, max] = band.aliens;
-  return Math.min(max, min + Math.floor((level - 1) * 0.34));
+/** Monstruos del nivel: siempre par, con tope según el tamaño de la arena. */
+export function monsterCount(level, difficulty, cells) {
+  const pairs = Math.max(1, Math.round((2 + (level - 1) * 0.2) * difficulty.count));
+  return 2 * Math.min(pairs, Math.floor(cells / 16));
 }
 
 export function alienRoster(level, n, rng) {
@@ -19,18 +20,23 @@ export function alienRoster(level, n, rng) {
   return Array.from({ length: n }, (_, i) => (i === 0 && debut ? debut[0] : rng.weighted(weights)));
 }
 
+export const monsterRoster = (level, n, rng) => {
+  const known = Object.entries(MONSTERS).filter(([, m]) => level >= m.from).map(([k, m]) => [k, m.weight]);
+  return Array.from({ length: n }, () => rng.weighted(known));
+};
+
 export class ArenaLevel {
   kind = 'arena';
 
   constructor(run, { portrait = false } = {}) {
     this.run = run;
-    const { rng, band, level } = run;
-    const n = alienCount(band, level);
-    const { arena, spawns } = generateArena({ level, portrait, rng, aliens: n });
+    const { rng, band, level, difficulty } = run;
+    const { arena, spawns } = generateArena({ level, portrait, rng, aliens: (cells) => monsterCount(level, difficulty, cells) });
+    const n = spawns.length;
     this.arena = arena;
     this.state = 'ready';
     this.stateT = 1.1;
-    this.time = this.timeMax = Math.round((70 + n * 14) * band.time);
+    this.time = this.timeMax = Math.round((80 + n * 10) * band.time * difficulty.time);
     this.hurry = false;
     this.clock = 0;
     this.bombs = [];
@@ -38,23 +44,24 @@ export class ArenaLevel {
     this.items = [];
     this.aliens = [];
     this.freeze = 0;
-    this.slow = 0;
-    this.slowBudget = band.slow.seconds;
-    this.target = null;
-    this.lock = 0;
-    this.player = { ...arena.entry, dir: [1, 0], moving: false, invuln: 2, stun: 0, loaded: null };
+    this.player = { ...arena.entry, dir: [1, 0], moving: false, invuln: 2, stun: 0, nums: [], sel: -1 };
 
     const speedUp = 0.85 + 0.45 * (1 - Math.exp(-(level - 1) / 12));
-    alienRoster(level, n, rng).forEach((type, i) => {
+    const roster = [...alienRoster(level, n / 2, rng), ...monsterRoster(level, n / 2, rng)];
+    roster.forEach((type, i) => {
+      const plain = type in MONSTERS, kind = plain ? MONSTERS[type] : ALIENS[type];
       const a = {
         id: i, type, ...spawns[i], from: spawns[i], to: spawns[i], dir: rng.pick(DIRS),
-        speed: ALIENS[type].speed * band.speed * speedUp, hp: ALIENS[type].hp,
-        stun: 0, scored: false, shieldT: 0,
+        speed: kind.speed * band.speed * difficulty.speed * speedUp, hp: kind.hp ?? 1,
+        stun: 0, shieldT: 0, angry: 0, q: null,
       };
       this.aliens.push(a);
+      if (plain) return;
       const other = i > 0 && rng.chance(0.3) ? this.aliens[rng.int(0, i - 1)] : null;
       this.assign(a, other?.q.answer);
     });
+    this.numbers = new NumberField(this);
+    this.numbers.scatter();
   }
 
   get emit() { return this.run.emit; }
@@ -63,47 +70,19 @@ export class ArenaLevel {
   assign(alien, sameAs) {
     const avoid = this.aliens.filter((a) => a.q).map((a) => a.q.text);
     const src = this.run.source;
-    const q = sameAs === undefined ? src.next(avoid) : src.sameAnswer(sameAs, avoid);
-    alien.q = { ...q, seen: 0, options: this.run.band.answer === 'choice' ? makeOptions(q, this.run.band.options, this.run.rng) : null };
+    alien.q = sameAs === undefined ? src.next(avoid) : src.sameAnswer(sameAs, avoid);
   }
 
-  // ---------- Puntería y respuestas ----------
+  /** Número que llevará la próxima bomba, o null. */
+  get loaded() { const { nums, sel } = this.player; return nums[sel] ?? null; }
 
-  aim(alien) {
-    if (this.state !== 'play' || !alien || this.lock > 0 || !this.aliens.includes(alien)) return;
-    if (this.target !== alien) this.emit('aim', alien);
-    this.target = alien;
-    this.slow = this.slowBudget;
-  }
-
-  /** Apunta al más cercano o, si ya hay objetivo, al siguiente. */
-  aimNext() {
-    const list = [...this.aliens].sort((a, b) => dist(a, this.player) - dist(b, this.player));
-    if (!list.length) return;
-    this.aim(list[(list.indexOf(this.target) + 1) % list.length]);
-  }
-
-  clearAim() { this.target = null; this.slow = 0; }
-
-  answer(value) {
-    const a = this.target;
-    if (!a || this.state !== 'play') return;
-    const ok = value === a.q.answer, { score, band } = this.run;
-    this.run.source.report(a.q.op, ok, a.q.seen);
-    if (ok) {
-      this.player.loaded = { value, op: a.q.op };
-      // Cada operación puntúa una sola vez, aunque la bomba falle y haya que repetirla.
-      const pts = a.scored ? 0 : score.correct({ op: a.q.op, seconds: a.q.seen, typed: band.answer === 'typed' });
-      a.scored = true;
-      this.emit('correct', { q: a.q, points: pts, x: this.player.x, y: this.player.y });
-    } else {
-      score.fail();
-      const old = a.q;
-      this.assign(a);
-      this.lock = 0.7;
-      this.emit('wrong', { q: old, x: a.x, y: a.y });
-    }
-    this.clearAim();
+  /** Carga el número i; si ya estaba cargado lo guarda, para poner una bomba sin número. */
+  select(i) {
+    const p = this.player;
+    if (this.state !== 'play') return;
+    if (i >= 0 && p.nums[i] === undefined) return;
+    p.sel = i < 0 || i === p.sel ? -1 : i;
+    this.emit('select');
   }
 
   // ---------- Bombas ----------
@@ -116,8 +95,8 @@ export class ArenaLevel {
     const c = cell(p);
     if (this.bombs.length >= this.stats.bombs || this.bombAt(c.x, c.y)) { this.emit('denied'); return false; }
     const remote = this.stats.detonator;
-    this.bombs.push({ ...c, fuse: remote ? BOMB.remoteFuse : BOMB.fuse, remote, range: this.stats.range, value: p.loaded?.value ?? null, op: p.loaded?.op, slide: null });
-    p.loaded = null;
+    this.bombs.push({ ...c, fuse: remote ? BOMB.remoteFuse : BOMB.fuse, remote, range: this.stats.range, value: this.loaded, slide: null });
+    if (this.loaded !== null) { p.nums.splice(p.sel, 1); p.sel = -1; }
     this.emit('place', c);
     return true;
   }
@@ -147,14 +126,14 @@ export class ArenaLevel {
       if (burnt) this.emit('itemLost', it);
       return !burnt;
     });
-    this.flames.push({ cells, set: new Set(cells.map((c) => arena.idx(c.x, c.y))), t: BOMB.flame, value: bomb.value, hit: new Set(), kills: 0 });
+    this.flames.push({ cells, set: new Set(cells.map((c) => arena.idx(c.x, c.y))), t: BOMB.flame, value: bomb.value, hit: new Set(), kills: 0, right: 0, missed: 0 });
     this.emit('explode', { cells, value: bomb.value, x: Math.round(bomb.x), y: Math.round(bomb.y) });
     for (const c of cells) if (arena.isBreakable(c.x, c.y)) {
       const i = arena.idx(c.x, c.y), chest = arena.cells[i] === CHEST;
       arena.cells[i] = FLOOR;
       run.score.add(POINTS.brick);
       this.emit('brick', { ...c, chest });
-      if (arena.hidden.has(i)) { this.items.push({ ...c, type: arena.hidden.get(i), age: 0 }); arena.hidden.delete(i); }
+      if (arena.hidden.has(i)) { this.items.push({ ...c, type: arena.hidden.get(i), age: 0 }); arena.hidden.delete(i); } else this.numbers.fromBrick(c.x, c.y);
     }
   }
 
@@ -178,26 +157,19 @@ export class ArenaLevel {
     if (this.state === 'cleared') { if ((this.stateT -= real) <= 0) { this.state = 'done'; this.run.completeLevel({ seconds: Math.ceil(Math.max(0, this.time)) }); } return; }
     if (this.state !== 'play') return;
 
-    const { slow } = this.run.band;
-    this.lock = Math.max(0, this.lock - real);
-    let dt = real;
-    if (this.target) {
-      this.target.q.seen += real;
-      if (this.slow > 0) { this.slow -= real; this.slowBudget = Math.max(0, this.slow); dt = real * slow.factor; }
-    } else this.slowBudget = Math.min(slow.seconds, this.slowBudget + real * 0.8);
-    this.slowed = dt < real;
-
+    const dt = real;
     this.clock += dt;
     this.time -= dt;
     if (this.time <= 0 && !this.hurry) { this.hurry = true; this.emit('hurry'); }
     this.freeze = Math.max(0, this.freeze - dt);
 
     this.updatePlayer(dt, real, input);
+    this.numbers.update(real);
     this.updateBombs(dt);
     this.updateAliens(dt);
     this.updateFlames(dt);
     if (this.state === 'play') this.collide();
-    if (!this.aliens.length && this.state === 'play') { this.state = 'cleared'; this.stateT = 1.1; this.clearAim(); this.emit('cleared'); }
+    if (!this.aliens.length && this.state === 'play') { this.state = 'cleared'; this.stateT = 1.1; this.emit('cleared'); }
   }
 
   updatePlayer(dt, real, input) {
@@ -269,28 +241,43 @@ export class ArenaLevel {
       const c = cell(this.player);
       if (f.set.has(this.arena.idx(c.x, c.y))) this.hurt('bomba');
     }
+    for (const f of this.flames) if (f.t <= 0 && f.missed && !f.right) this.run.score.fail(); // el número no era de nadie
     this.flames = this.flames.filter((f) => f.t > 0);
   }
 
   blastAlien(a, flame) {
-    if (flame.value === null) {
+    const { run } = this;
+    if (!a.q) {
+      this.remove(a);
+      this.emit('kill', { x: a.x, y: a.y, type: a.type, points: run.score.add(POINTS.monster), combo: 1 });
+    } else if (flame.value === null) {
       a.stun = ALIEN_STUN;
       this.emit('stunAlien', a);
     } else if (flame.value !== a.q.answer) {
+      flame.missed++;
       a.shieldT = 0.8;
-      this.emit('numberShield', a);
-    } else if (--a.hp > 0) {
-      a.scored = false;
-      if (this.target === a) this.clearAim();
-      this.assign(a);
-      this.emit('crack', a);
+      a.stun = 0;
+      a.angry = 0;
+      a.angry = run.difficulty.angry;
+      run.source.report(a.q.op, false);
+      this.emit('angry', a);
     } else {
-      this.aliens.splice(this.aliens.indexOf(a), 1);
-      if (this.target === a) this.clearAim();
-      this.run.score.add(POINTS.alien);
-      this.emit('kill', { x: a.x, y: a.y, type: a.type, combo: ++flame.kills });
+      flame.right++;
+      run.source.report(a.q.op, true, 4);
+      if (--a.hp > 0) {
+        run.score.hit(a.q.op);
+        this.assign(a);
+        this.numbers.ensure();
+        this.numbers.decoys(a.q, 1);
+        this.emit('crack', a);
+        return;
+      }
+      this.remove(a);
+      const points = run.score.alien({ op: a.q.op, angry: a.angry > 0, combo: ++flame.kills });
+      this.emit('kill', { x: a.x, y: a.y, type: a.type, points, combo: flame.kills, angry: a.angry > 0 });
     }
   }
+  remove(a) { this.aliens.splice(this.aliens.indexOf(a), 1); }
 
   // ---------- Alienígenas ----------
 
@@ -298,8 +285,10 @@ export class ArenaLevel {
     for (const a of this.aliens) {
       a.shieldT = Math.max(0, a.shieldT - dt);
       if (this.freeze > 0) continue;
+      if (a.angry > 0 && (a.angry -= dt) <= 0) { a.angry = 0; this.emit('calm', a); }
       if (a.stun > 0) { a.stun -= dt; continue; }
-      let left = a.speed * dt * (this.hurry ? HURRY_FACTOR : 1) * (this.isScared(a) ? SCARED_SPEED : 1);
+      const boost = (this.hurry ? HURRY_FACTOR : 1) * (a.angry > 0 ? this.run.difficulty.angrySpeed : 1);
+      let left = (boost > 1 ? Math.max(a.speed, Math.min(a.speed * boost, ANGRY_TOP_SPEED)) : a.speed) * dt;
       for (let guard = 0; left > 1e-6 && guard < 4; guard++) {
         const d = Math.abs(a.to.x - a.x) + Math.abs(a.to.y - a.y);
         if (d < 1e-6) {
@@ -322,20 +311,9 @@ export class ArenaLevel {
     return (c === FLOOR || (a.type === 'azul' && c !== WALL)) && !this.bombAt(x, y);
   }
 
-  /** Números en juego: el de la bomba que llevas y los de las que has puesto. */
-  get liveValues() {
-    const out = this.bombs.filter((b) => b.value !== null).map((b) => b.value);
-    if (this.player.loaded) out.push(this.player.loaded.value);
-    return out;
-  }
-
-  isScared(a) { return this.liveValues.includes(a.q.answer); }
-
-  /** Quien no tiene el resultado de tu bomba va a por ti; quien lo tiene, deambula. */
+  /** Cabreado va siempre a por ti; en calma patrulla, salvo el rojo. */
   chaseChance(a) {
-    const live = this.liveValues;
-    const base = !live.length ? ALIENS[a.type].chase * aggression(this.run.level) : live.includes(a.q.answer) ? 0 : chaseWhenLoaded(this.run.level);
-    return base * this.run.band.chase;
+    return a.angry > 0 ? 1 : (ALIENS[a.type]?.chase ?? 0) * aggression(this.run.level);
   }
 
   /** Decide la siguiente casilla. Devuelve false si está encerrado. */
@@ -373,19 +351,19 @@ export class ArenaLevel {
 
   collide() {
     if (this.freeze > 0) return;
-    if (this.aliens.some((a) => a.stun <= 0 && dist(a, this.player) < 0.55)) this.hurt('toque');
+    if (this.aliens.some((a) => a.stun <= 0 && dist(a, this.player) < 0.48)) this.hurt('toque');
   }
 
   hurt(cause) {
     if (this.state !== 'play' || this.player.invuln > 0) return;
     const result = this.run.takeHit(this.player, cause);
-    if (result === 'heart' || result === 'over') { this.state = 'dying'; this.stateT = 1.2; this.clearAim(); }
+    if (result === 'heart' || result === 'over') { this.state = 'dying'; this.stateT = 1.2; }
   }
 
   respawn() {
     if (this.run.hearts <= 0) { this.state = 'done'; this.run.finish('vidas'); return; }
     const { arena, run } = this, p = this.player;
-    Object.assign(p, arena.entry, { loaded: null, stun: 0, invuln: PLAYER.invulnerable, moving: false });
+    Object.assign(p, arena.entry, { nums: [], sel: -1, stun: 0, invuln: PLAYER.invulnerable, moving: false });
     this.bombs = [];
     this.flames = [];
     this.freeze = 0;

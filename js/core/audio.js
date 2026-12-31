@@ -40,16 +40,16 @@ export class Sound {
     if (this.mute || this.ctx?.state !== 'running') return;
     switch (event) {
       case 'click': this.tone(520, 0.05, { vol: 0.12 }); break;
-      case 'aim': this.tone(700, 0.06, { type: 'triangle', to: 950 }); break;
+case 'grab': this.tone(620, 0.09, { type: 'triangle', to: d.swap ? 480 : 990 }); break;
+      case 'select': this.tone(700, 0.05, { type: 'triangle', to: 900, vol: 0.2 }); break;
+      case 'angry': this.tone(150, 0.4, { type: 'sawtooth', to: 75, vol: 0.32 }); this.tone(230, 0.3, { type: 'sawtooth', to: 110, vol: 0.18, at: 0.06 }); break;
       case 'place': this.tone(180, 0.1, { to: 110 }); break;
       case 'throw': this.tone(300, 0.35, { type: 'triangle', to: 900 }); break;
       case 'denied': this.tone(150, 0.08, { vol: 0.15 }); break;
-      case 'correct': this.tune([660, 880, 1320], 0.06, { type: 'triangle' }); break;
-      case 'wrong': this.tune([260, 180], 0.13, { type: 'sawtooth', vol: 0.18 }); break;
       case 'explode': this.noise(0.5); this.tone(120, 0.35, { type: 'sine', to: 40, vol: 0.6 }); break;
       case 'strike': this.noise(0.25, { freq: 500, vol: 0.4 }); break;
-      case 'kill': this.tone(500, 0.25, { to: 1400, vol: 0.2, at: 0.05 }); break;
-      case 'crack': case 'numberShield': this.tone(1500, 0.12, { type: 'triangle', to: 700 }); break;
+      case 'kill': if (d.combo > 1 || d.points >= 100) this.tune(d.combo > 1 ? [660, 880, 1100, 1480] : [660, 880, 1320], 0.06, { type: 'triangle' }); else this.tone(400, 0.2, { to: 900, vol: 0.2 }); break;
+      case 'crack': this.tone(1500, 0.12, { type: 'triangle', to: 700 }); break;
       case 'kick': this.tone(140, 0.09, { type: 'sine', to: 260, vol: 0.5 }); break;
       case 'pickup': this.tune([784, 988, 1175], 0.05, { type: 'square', vol: 0.15 }); break;
       case 'shieldBreak': this.noise(0.2, { freq: 6000, vol: 0.3 }); this.tone(1200, 0.25, { type: 'triangle', to: 300 }); break;

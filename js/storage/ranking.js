@@ -1,11 +1,11 @@
 // Ranking. El juego solo usa save(), list() y standing(); todas son asíncronas para
 // que un ranking online pueda sustituir a LocalRanking sin tocar nada más.
 //
-// Entrada: { name, points, level, date }. Tablero: franja de edad + operación (o mezcla).
+// Entrada: { name, points, level, date }. Tablero: franja de edad + dificultad + operación (o mezcla).
 
-export const boardKey = (band, ops) => `${band}|${ops.length === 1 ? ops[0] : 'mezcla'}`;
+export const boardKey = (band, difficulty, ops) => `${band}|${difficulty}|${ops.length === 1 ? ops[0] : 'mezcla'}`;
 
-const KEY = 'boomath.ranking.v1', LIMIT = 100;
+const KEY = 'boomath.ranking.v2', LIMIT = 100;
 const same = (a, b) => a.toLocaleLowerCase('es') === b.toLocaleLowerCase('es');
 
 export function safeStorage() {
