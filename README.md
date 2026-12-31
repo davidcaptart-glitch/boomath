@@ -11,6 +11,8 @@ Videojuego arcade de cálculo mental en un mundo 3D de bloques. Cada alienígena
 5. Rompe bloques y cofres para conseguir mejoras. El nivel acaba al derrotarlos a todos.
 6. Cada 5 niveles hay un jefe: esquiva y lánzale la bomba correcta antes de que acabe el tiempo.
 
+Los niveles no se acaban nunca: cada uno se genera al azar, la dificultad sube cada vez más despacio y, tras el sexto planeta, vuelven con otros colores.
+
 | Acción | Ordenador | Móvil y tableta |
 |---|---|---|
 | Moverse | Flechas o WASD | Joystick |

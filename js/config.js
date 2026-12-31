@@ -65,8 +65,13 @@ export const ITEMS = {
 };
 export const CHEST_SHIELD_CHANCE = 0.65;
 
+// Niveles infinitos: desde el 25 la presión sigue subiendo, cada vez más despacio,
+// hacia un límite que siempre se puede ganar. Devuelve de 0 a 1 sin llegar nunca a 1.
+export const endless = (level) => (level <= 25 ? 0 : 1 - Math.exp(-(level - 25) / 60));
+export const ENDLESS = { speed: 0.1, time: 0.25, chase: 0.2, bossTime: 0.3 };
+
 export const BOSS = {
-  every: 5, firstHp: 3, time: 30, timePerBoss: 5, bonus: 4, capExtra: 10,
+  every: 5, firstHp: 3, maxHp: 12, time: 30, timePerBoss: 5, bonus: 4, capExtra: 10,
   bombs: 5, lanes: 9, playerSpeed: 5, warning: 5,
 };
 

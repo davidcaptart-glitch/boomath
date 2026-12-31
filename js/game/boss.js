@@ -1,5 +1,5 @@
 // Duelo contra el jefe: esquivar abajo y lanzar la bomba con el resultado correcto.
-import { BOSS, PLAYER } from '../config.js';
+import { BOSS, ENDLESS, PLAYER, endless } from '../config.js';
 import { makeOptions } from '../math/operations.js';
 
 export const TAUNTS = [
@@ -13,8 +13,8 @@ export class BossStage {
 
   constructor(run, number) {
     Object.assign(this, { run, number, state: 'ready', stateT: 1.2, clock: 0 });
-    this.hp = this.maxHp = BOSS.firstHp + number - 1;
-    this.time = Math.round((BOSS.time + BOSS.timePerBoss * (number - 1)) * (run.band.gentle ? 1.4 : 1) * run.difficulty.boss);
+    this.hp = this.maxHp = Math.min(BOSS.maxHp, BOSS.firstHp + number - 1);
+    this.time = Math.round((BOSS.time + BOSS.timePerBoss * (this.hp - BOSS.firstHp)) * (1 - ENDLESS.bossTime * endless(run.level)) * (run.band.gentle ? 1.4 : 1) * run.difficulty.boss);
     this.timeCap = this.time + BOSS.capExtra;
     this.player = { x: (BOSS.lanes - 1) / 2, y: 0, dir: [0, -1], moving: false, invuln: 1.5, stun: 0 };
     this.attacks = [];

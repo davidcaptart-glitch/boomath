@@ -42,13 +42,16 @@ export function generateArena({ level, portrait, rng, aliens }) {
   const { cols, rows, entry } = arena;
   const wanted = aliens(cols * rows);
 
-  // Pilares: clásica, con claros o con barreras.
-  const style = level === 1 ? 'clasica' : rng.pick(['clasica', 'claros', 'barreras']);
+  // Trazados: se sortean en cada nivel; los dos últimos aparecen más adelante.
+  const style = level === 1 ? 'clasica' : rng.pick(['clasica', 'claros', 'barreras', ...(level >= 6 ? ['patio', 'laberinto'] : [])]);
+  const mid = [(cols - 1) / 2, (rows - 1) / 2];
   for (let y = 1; y < rows; y += 2) for (let x = 1; x < cols; x += 2) {
-    if (style !== 'claros' || rng.chance(0.72)) arena.set(x, y, WALL);
+    if (style === 'claros' && !rng.chance(0.72)) continue;
+    if (style === 'patio' && Math.abs(x - mid[0]) <= 2 && Math.abs(y - mid[1]) <= 2) continue;
+    arena.set(x, y, WALL);
   }
-  if (style === 'barreras') {
-    for (let i = 0; i < 4; i++) {
+  if (style === 'barreras' || style === 'laberinto') {
+    for (let i = 0; i < (style === 'laberinto' ? 11 : 4); i++) {
       const x = 1 + 2 * rng.int(0, (cols - 3) / 2), y = 1 + 2 * rng.int(0, (rows - 5) / 2);
       if (arena.get(x, y + 1) !== FLOOR) continue;
       arena.set(x, y + 1, WALL);

@@ -1,5 +1,5 @@
 // Lógica de un nivel de arena. No conoce el dibujo ni el DOM: avisa con emit().
-import { ALIENS, ALIEN_STUN, MONSTERS, ANGRY_TOP_SPEED, BOMB, FREEZE_TIME, HURRY_FACTOR, PLAYER, POINTS, aggression } from '../config.js';
+import { ALIENS, ALIEN_STUN, MONSTERS, ANGRY_TOP_SPEED, BOMB, FREEZE_TIME, HURRY_FACTOR, PLAYER, POINTS, ENDLESS, aggression, endless } from '../config.js';
 import { generateArena, DIRS, FLOOR, WALL, CHEST } from './arena.js';
 import { NumberField } from './numbers.js';
 
@@ -8,7 +8,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Monstruos del nivel: siempre par, con tope según el tamaño de la arena. */
 export function monsterCount(level, difficulty, cells) {
-  const pairs = Math.max(1, Math.round((2 + (level - 1) * 0.2) * difficulty.count));
+  const pairs = Math.max(1, Math.round((2 + 5 * (1 - Math.exp(-(level - 1) / 35))) * difficulty.count));
   return 2 * Math.min(pairs, Math.floor(cells / 16));
 }
 
@@ -36,7 +36,7 @@ export class ArenaLevel {
     this.arena = arena;
     this.state = 'ready';
     this.stateT = 1.1;
-    this.time = this.timeMax = Math.round((80 + n * 10) * band.time * difficulty.time);
+    this.time = this.timeMax = Math.round((80 + n * 10) * band.time * difficulty.time * (1 - ENDLESS.time * endless(level)));
     this.hurry = false;
     this.clock = 0;
     this.bombs = [];
@@ -46,7 +46,7 @@ export class ArenaLevel {
     this.freeze = 0;
     this.player = { ...arena.entry, dir: [1, 0], moving: false, invuln: 2, stun: 0, nums: [], sel: -1 };
 
-    const speedUp = 0.85 + 0.45 * (1 - Math.exp(-(level - 1) / 12));
+    const speedUp = 0.85 + 0.45 * (1 - Math.exp(-(level - 1) / 12)) + ENDLESS.speed * endless(level);
     const roster = [...alienRoster(level, n / 2, rng), ...monsterRoster(level, n / 2, rng)];
     roster.forEach((type, i) => {
       const plain = type in MONSTERS, kind = plain ? MONSTERS[type] : ALIENS[type];
@@ -311,9 +311,10 @@ export class ArenaLevel {
     return (c === FLOOR || (a.type === 'azul' && c !== WALL)) && !this.bombAt(x, y);
   }
 
-  /** Cabreado va siempre a por ti; en calma patrulla, salvo el rojo. */
+  /** Cabreado va siempre a por ti; en calma patrulla, salvo el rojo. Muy arriba, todos se animan un poco. */
   chaseChance(a) {
-    return a.angry > 0 ? 1 : (ALIENS[a.type]?.chase ?? 0) * aggression(this.run.level);
+    const { level } = this.run;
+    return a.angry > 0 ? 1 : Math.max((ALIENS[a.type]?.chase ?? 0) * aggression(level), a.q ? ENDLESS.chase * endless(level) : 0);
   }
 
   /** Decide la siguiente casilla. Devuelve false si está encerrado. */

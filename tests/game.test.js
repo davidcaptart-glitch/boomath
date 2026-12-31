@@ -27,7 +27,7 @@ function lab(age = 10, aliens = [], extra) {
 }
 
 test('las arenas son conexas, con entrada libre y mejoras garantizadas', () => {
-  for (let seed = 1; seed <= 300; seed++) {
+  for (let seed = 1; seed <= 600; seed++) {
     const level = 1 + (seed % 30), portrait = seed % 2 === 0;
     const { arena, spawns } = generateArena({ level, portrait, rng: makeRng(seed), aliens: () => 8 });
     const d = arena.distances(arena.entry, { passBricks: true });
@@ -118,14 +118,14 @@ test('el resultado de cada alienígena vivo está siempre en juego y en una casi
 test('mitad con operación, mitad sin; más por nivel y dificultad, con tope', () => {
   for (const [d, diff] of Object.entries(DIFFICULTIES)) {
     let last = 0;
-    for (let level = 1; level <= 40; level++) {
+    for (let level = 1; level <= 200; level++) {
       const n = monsterCount(level, diff, 99);
       assert.ok(n % 2 === 0 && n >= last && n <= 12); last = n;
       if (level % 5) { const r = make(10, profile(d)); r.level = level - 1; r.nextLevel(); const q = r.stage.aliens.filter((a) => a.q).length; assert.equal(q * 2, r.stage.aliens.length); }
     }
-    assert.equal(last, 12);
+    assert.equal(last, d === 'facil' ? 10 : 12);
   }
-  const at = (d) => monsterCount(6, DIFFICULTIES[d], 99);
+  const at = (d) => monsterCount(12, DIFFICULTIES[d], 99);
   assert.ok(at('facil') < at('medio') && at('medio') < at('dificil'));
 });
 test('en difícil cada alienígena vale ×1,5', () => {
@@ -236,4 +236,31 @@ test('cada partida trae preguntas distintas y no se repiten seguidas', () => {
   const a = texts(1), b = texts(2);
   assert.notDeepEqual(a, b);
   assert.equal(new Set(a).size, 12);
+});
+test('niveles infinitos: siempre hay otro nivel, jugable y con las respuestas en juego', () => {
+  let speed = 0, time = Infinity;
+  for (const level of [26, 51, 101, 251, 501, 1001, 9999, 100001]) for (const age of [5, 8, 10, 16]) for (const difficulty of ['facil', 'dificil']) for (const portrait of [false, true]) {
+    const run = new Run({ profile: { name: 'T', age, difficulty, ops: ['suma'] }, rng: makeRng(level + age), portrait: () => portrait });
+    run.level = level - 1; run.nextLevel();
+    const s = run.stage; s.state = 'play'; s.player.invuln = 1e9;
+    const playerSpeed = 3.3;
+    for (const a of s.aliens) { assert.ok(a.speed < playerSpeed, `${a.type} ${a.speed}`); if (a.q) assert.ok(s.numbers.inPlay.includes(a.q.answer)); }
+    assert.ok(s.aliens.length >= 6 && s.aliens.length <= 14 && s.time > 100);
+    run4(run, 1);
+    run.completeLevel({ seconds: 1 }); run.nextLevel();
+    assert.equal(run.level, level + 1);
+  }
+  for (const level of [30, 60, 120, 240, 480]) { // siempre algo más difícil
+    const s = make(10, { rng: makeRng(1) }); s.level = level; s.nextLevel();
+    const each = s.stage.timeMax / s.stage.aliens.length; // más monstruos traen más tiempo, pero menos por cabeza
+    assert.ok(each < time); time = each;
+    const red = s.stage.chaseChance({ type: 'verde', angry: 0, q: {} }); assert.ok(red > speed && red < 0.2); speed = red;
+  }
+});
+test('el jefe gana una vida cada vez hasta 12 y siempre deja tiempo por acierto', () => {
+  for (const n of [1, 2, 5, 10, 11, 40, 200, 2000]) {
+    const s = boss(n).stage;
+    assert.equal(s.maxHp, Math.min(12, n + 2));
+    assert.ok(s.time / s.maxHp > 4, `${s.time}/${s.maxHp}`);
+  }
 });

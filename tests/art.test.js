@@ -12,3 +12,9 @@ test('cada mejora y personaje tiene icono, y cada enemigo modelo y color', () =>
 test('la ayuda, la pausa y el ranking vacío se pueden dibujar', () => {
   for (const html of [dialogs.help(true), dialogs.help(false), dialogs.pause(true), dialogs.pause(false), dialogs.ranking('9-10', 'medio', 'mezcla', [], '')]) assert.ok(html.length > 50 && !html.includes('undefined'));
 });
+test('planetas sin fin: ninguno se repite igual y los colores son válidos', async () => {
+  const { themeFor } = await import('../js/render/themes.js');
+  const names = new Set();
+  for (let i = 0; i < 300; i++) { const t = themeFor(i); names.add(t.name); for (const k of ['ground', 'sky', 'leaf', 'wall', 'soil', 'trunk']) assert.match(t[k], /^#[0-9a-f]{6}$/); }
+  assert.equal(names.size, 300);
+});
