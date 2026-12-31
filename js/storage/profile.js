@@ -14,7 +14,13 @@ export function loadProfile() {
 }
 export const saveProfile = (p) => write('boomath.jugador.v1', p);
 export const forgetProfile = () => store.removeItem('boomath.jugador.v1');
-export const loadSettings = () => ({ mute: false, tutorial: false, ...read('boomath.ajustes.v1') });
+// mute: efectos. musicOn y music (0 a 10): música. Quien ya jugaba en silencio sigue en silencio.
+export function loadSettings() {
+  const s = { mute: false, tutorial: false, ...read('boomath.ajustes.v1') };
+  s.musicOn = typeof s.musicOn === 'boolean' ? s.musicOn : !s.mute;
+  s.music = Number.isInteger(s.music) ? Math.min(10, Math.max(0, s.music)) : 5;
+  return s;
+}
 export const saveSettings = (s) => write('boomath.ajustes.v1', s);
 
 // Última partida de cada apodo, para sugerir dificultad.

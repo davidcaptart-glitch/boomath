@@ -5,6 +5,7 @@ import { themeFor } from './render/themes.js';
 import { OPS, opsForBand } from './math/operations.js';
 import { Input } from './core/input.js';
 import { Sound } from './core/audio.js';
+import { Music, SONGS, planetSong } from './core/music.js';
 import { LocalRanking, boardKey } from './storage/ranking.js';
 import * as store from './storage/profile.js';
 import { checkName } from './storage/nickname.js';
@@ -16,7 +17,8 @@ import * as dialogs from './ui/dialogs.js';
 const $ = (id) => document.getElementById(id);
 const ranking = new LocalRanking(); // cambiar aquí por un ranking online en el futuro
 const settings = store.loadSettings();
-const sound = new Sound(settings.mute);
+const sound = new Sound(settings.mute), music = new Music(settings.music);
+music.set({ on: settings.musicOn });
 const panel = new Panel($('panel'));
 const hud = new Hud($('hud'));
 
@@ -68,6 +70,7 @@ $('ops').addEventListener('click', (e) => {
 });
 $('allOps').addEventListener('click', () => { const all = opsForBand(form.age ? BANDS.indexOf(bandForAge(form.age)) : 0); form.ops = form.ops.length === all.length ? [all[0]] : all; drawForm(); });
 $('otherPlayer').addEventListener('click', () => { store.forgetProfile(); fillForm(null); $('name').focus(); });
+$('showAudio').addEventListener('click', () => openDialog('audio', dialogs.audio(settings)));
 $('showHelp').addEventListener('click', () => openDialog('help', dialogs.help(false)));
 $('showRanking').addEventListener('click', () => showRanking(form.age ? bandForAge(form.age).id : BANDS[0].id, form.difficulty, form.ops.length === 1 ? form.ops[0] : 'mezcla'));
 $('form').addEventListener('submit', (e) => {
@@ -155,7 +158,7 @@ function openDialog(kind, html) {
   ($('dialog').querySelector('.btn.go') || $('dialog')).focus({ preventScroll: true });
 }
 function closeDialog() { dialogKind = null; $('veil').hidden = true; $('dialog').innerHTML = ''; }
-function pause() { if (playing() && !run.over) { paused = true; openDialog('pause', dialogs.pause(settings.mute)); } }
+function pause() { if (playing() && !run.over) { paused = true; openDialog('pause', dialogs.pause(settings)); } }
 
 const dialogActions = {
   close: closeDialog,
@@ -163,7 +166,10 @@ const dialogActions = {
   next() { closeDialog(); renderer.clearFx(); run.nextLevel(); syncStage(); },
   again() { startRun(run.profile, run.training); },
   home: goHome,
-  mute() { toggleMute(); $('dialog').querySelector('[data-do=mute]').textContent = settings.mute ? 'Activar sonido' : 'Silenciar'; },
+  mute() { setAudio({ mute: !settings.mute }, 'mute'); },
+  music: toggleMusic,
+  musicDown() { const level = settings.music - 1; setAudio(level ? { music: level } : { musicOn: false }, 'musicDown'); },
+  musicUp() { setAudio(settings.musicOn ? { music: Math.min(10, settings.music + 1) } : { musicOn: true, music: 1 }, 'musicUp'); },
   quit() { paused = false; closeDialog(); run.finish('fin'); },
 };
 $('dialog').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { sound.unlock(); sound.play('click'); dialogActions[b.dataset.do](); } });
@@ -175,7 +181,7 @@ $('dialog').addEventListener('submit', (e) => {
 });
 addEventListener('keydown', (e) => {
   if (!dialogKind) return;
-  if (e.key === 'Escape') { if (dialogKind === 'pause') { e.preventDefault(); dialogActions.resume(); } else if (['help', 'ranking'].includes(dialogKind)) closeDialog(); }
+  if (e.key === 'Escape') { if (dialogKind === 'pause') { e.preventDefault(); dialogActions.resume(); } else if (['help', 'ranking', 'audio'].includes(dialogKind)) closeDialog(); }
   if (e.key === 'Tab') { // el foco no sale del diálogo
     const all = [...$('dialog').querySelectorAll('button, input, select')], i = all.indexOf(document.activeElement);
     if (all.length && (e.shiftKey ? i <= 0 : i === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
@@ -205,8 +211,40 @@ function press(e) {
 for (const id of ['panel', 'actions']) for (const t of ['pointerdown', 'click']) $(id).addEventListener(t, press);
 $('pause').innerHTML = icon('pausa', 24);
 $('pause').addEventListener('click', pause);
-function toggleMute() { settings.mute = sound.mute = !settings.mute; store.saveSettings(settings); drawMute(); }
-const drawMute = () => { $('mute').innerHTML = icon(settings.mute ? 'mudo' : 'sonido', 24); $('mute').setAttribute('aria-label', settings.mute ? 'Activar sonido' : 'Silenciar'); };
+// ---------- Música y sonido ----------
+const silent = () => settings.mute && !settings.musicOn;
+function setAudio(change, focus) {
+  Object.assign(settings, change);
+  if (settings.musicOn && !settings.music) settings.music = 5;
+  sound.mute = settings.mute;
+  music.set({ level: settings.music, on: settings.musicOn });
+  store.saveSettings(settings);
+  drawMute();
+  const box = $('dialog').querySelector('#audio');
+  if (box) {
+    box.outerHTML = dialogs.audioControls(settings);
+    const same = $('dialog').querySelector(`[data-do=${focus}]`);
+    (same && !same.disabled ? same : $('dialog').querySelector('[data-do=music]')).focus();
+  }
+}
+function toggleMusic() { setAudio({ musicOn: !settings.musicOn }, 'music'); }
+/** El botón de la barra lo calla todo, o lo devuelve todo. */
+function toggleMute() { const quiet = !silent(); setAudio({ mute: quiet, musicOn: !quiet }); }
+const drawMute = () => { $('mute').innerHTML = icon(silent() ? 'mudo' : 'sonido', 24); $('mute').setAttribute('aria-label', silent() ? 'Activar música y sonido' : 'Silenciar todo'); };
+addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, select')) { sound.unlock(); toggleMusic(); } });
+
+/** Elige el tema según la pantalla. */
+function updateMusic() {
+  if (sound.ctx) music.attach(sound.ctx);
+  const s = run && !run.over ? run.stage : null;
+  if (!s) music.play('portada', SONGS.portada);
+  else if (s.kind === 'boss') music.play(`jefe${s.number}`, SONGS.jefe);
+  else music.play(`planeta${run.bossesBeaten}`, planetSong(run.bossesBeaten));
+  music.rush = s && (s.kind === 'boss' ? s.time < 10 : s.hurry) ? 1.2 : 1;
+  music.set({ ducked: !!run && !!dialogKind });
+  music.tick();
+}
+setInterval(() => { if (!document.hidden) updateMusic(); }, 60);
 $('mute').addEventListener('click', toggleMute);
 drawMute();
 
@@ -214,7 +252,9 @@ const setTouch = () => document.body.classList.add('touch');
 if (matchMedia('(pointer: coarse)').matches) setTouch();
 addEventListener('pointerdown', (e) => { sound.unlock(); if (e.pointerType === 'touch') setTouch(); }, true);
 document.addEventListener('contextmenu', (e) => { if (run) e.preventDefault(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pause(); sound.ctx?.suspend(); } else if (sound.ctx) sound.ctx.resume();
+});
 addEventListener('resize', () => { renderer.resize(); panel.key = ''; });
 
 // ---------- Bucle ----------
@@ -241,4 +281,4 @@ fillForm(store.loadProfile());
 requestAnimationFrame(loop);
 
 // Ayuda para pruebas, solo en local.
-if (['localhost', '127.0.0.1'].includes(location.hostname)) window.boomath = { get run() { return run; }, renderer, panel, syncStage, ranking };
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.boomath = { get run() { return run; }, renderer, panel, syncStage, ranking, music, sound };

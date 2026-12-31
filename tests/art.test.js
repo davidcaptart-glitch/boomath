@@ -10,7 +10,7 @@ test('cada mejora y personaje tiene icono, y cada enemigo modelo y color', () =>
   for (const k of Object.keys({ ...ALIENS, ...MONSTERS })) { assert.ok(hasModel(k), `modelo ${k}`); assert.match(ALIEN_COLOR[k] ?? '', /^#[0-9a-f]{6}$/, `color ${k}`); }
 });
 test('la ayuda, la pausa y el ranking vacío se pueden dibujar', () => {
-  for (const html of [dialogs.help(true), dialogs.help(false), dialogs.pause(true), dialogs.pause(false), dialogs.ranking('9-10', 'medio', 'mezcla', [], '')]) assert.ok(html.length > 50 && !html.includes('undefined'));
+  for (const html of [dialogs.help(true), dialogs.help(false), dialogs.pause({ mute: true, musicOn: false, music: 5 }), dialogs.audio({ mute: false, musicOn: true, music: 10 }), dialogs.ranking('9-10', 'medio', 'mezcla', [], '')]) assert.ok(html.length > 50 && !html.includes('undefined'));
 });
 test('planetas sin fin: ninguno se repite igual y los colores son válidos', async () => {
   const { themeFor } = await import('../js/render/themes.js');

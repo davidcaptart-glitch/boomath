@@ -185,3 +185,14 @@ body.touch #joy { display: block; }
   #bomb { display: grid; place-content: center; justify-items: center; line-height: 1.05; font-size: 19px; }
   #bomb b { margin: 0; font-size: 25px; }
 }
+
+/* Volumen de la música */
+#audio { display: grid; gap: 10px; }
+#audio .field { margin: 0; }
+.volume { display: grid; grid-template-columns: 56px 1fr 56px; gap: 10px; align-items: center; }
+.volume .btn { font-size: 28px; padding: 0 0 5px; min-height: 52px; }
+.volume .btn:disabled { opacity: .45; }
+.bars { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; align-items: end; height: 40px; }
+.bars i { background: var(--slot); border: 2px solid var(--ink); height: 100%; }
+.bars i.on { background: var(--sun); }
+#audio .row .btn { font-size: 16px; padding-inline: 6px; }

@@ -23,13 +23,25 @@ export const help = (first) => `
     <li>${icon('detonador', 30)}<span>Los monstruos <b>sin operación</b> caen con cualquier bomba. Sin número, la bomba solo aturde a los demás. ¡Derrótalos a todos!</span></li>
     <li>${icon('corazon', 30)}<span>Cada 5 niveles hay un jefe: lánzale la bomba correcta antes de que acabe el tiempo.</span></li>
   </ul>
-  ${first ? '' : `<p class="note">Ordenador: flechas o WASD para moverte, Espacio para la bomba, 1 a 3 para cargar un número, 0 para guardarlo, E para detonar, P para pausar. Móvil y tableta: joystick, botón de bomba y tocar tus números. Con las manos llenas, párate sobre un número para cambiarlo por el tuyo.</p>
+  ${first ? '' : `<p class="note">Ordenador: flechas o WASD para moverte, Espacio para la bomba, 1 a 3 para cargar un número, 0 para guardarlo, E para detonar, P para pausar, M para la música. Móvil y tableta: joystick, botón de bomba y tocar tus números. Con las manos llenas, párate sobre un número para cambiarlo por el tuyo.</p>
   <p class="note">Mejoras: ${Object.keys(ITEMS).map((k) => `${icon(k, 18)} ${{ bomba: 'bomba extra', alcance: 'más alcance', botas: 'velocidad', congelar: 'congelar', guante: 'empujar bombas', detonador: 'detonar a distancia', escudo: 'escudo', corazon: 'vida' }[k]}`).join(' · ')}</p>`}
   <button class="btn go" data-do="${first ? 'resume' : 'close'}">${first ? '¡A por ellos!' : 'Entendido'}</button>`;
 
-export const pause = (mute) => `<h2 id="dialogTitle">Pausa</h2>
+/** Controles de música y efectos: se usan en la pausa y en la portada. */
+export const audioControls = ({ mute, musicOn, music }) => {
+  const level = musicOn ? music : 0;
+  return `<div id="audio"><p class="field">Música</p>
+    <div class="volume"><button class="btn" data-do="musicDown" aria-label="Bajar la música" ${level ? '' : 'disabled'}>−</button>
+      <span class="bars" role="img" aria-label="Volumen de la música: ${level} de 10">${Array.from({ length: 10 }, (_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('')}</span>
+      <button class="btn" data-do="musicUp" aria-label="Subir la música" ${level < 10 ? '' : 'disabled'}>+</button></div>
+    <div class="row"><button class="btn" data-do="music">${level ? 'Quitar música' : 'Poner música'}</button>
+      <button class="btn" data-do="mute">${mute ? 'Poner efectos' : 'Quitar efectos'}</button></div></div>`;
+};
+export const audio = (settings) => `<h2 id="dialogTitle">Música y sonido</h2>${audioControls(settings)}<button class="btn go" data-do="close">Listo</button>`;
+
+export const pause = (settings) => `<h2 id="dialogTitle">Pausa</h2>
   <button class="btn go" data-do="resume">Seguir jugando</button>
-  <button class="btn" data-do="mute">${mute ? 'Activar sonido' : 'Silenciar'}</button>
+  ${audioControls(settings)}
   <button class="btn" data-do="quit">Terminar partida</button>`;
 
 export function levelDone(run, d) {

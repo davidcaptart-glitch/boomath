@@ -40,7 +40,7 @@ export class Sound {
     if (this.mute || this.ctx?.state !== 'running') return;
     switch (event) {
       case 'click': this.tone(520, 0.05, { vol: 0.12 }); break;
-case 'grab': this.tone(620, 0.09, { type: 'triangle', to: d.swap ? 480 : 990 }); break;
+      case 'grab': this.tone(620, 0.09, { type: 'triangle', to: d.swap ? 480 : 990 }); break;
       case 'select': this.tone(700, 0.05, { type: 'triangle', to: 900, vol: 0.2 }); break;
       case 'angry': this.tone(150, 0.4, { type: 'sawtooth', to: 75, vol: 0.32 }); this.tone(230, 0.3, { type: 'sawtooth', to: 110, vol: 0.18, at: 0.06 }); break;
       case 'place': this.tone(180, 0.1, { to: 110 }); break;

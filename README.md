@@ -22,6 +22,7 @@ Los niveles no se acaban nunca: cada uno se genera al azar, la dificultad sube c
 | Bombas del jefe | Z X C V B o clic | Tocar la bomba |
 | Detonar a distancia | E | Botón ¡Pum! |
 | Pausa | P o Escape | Botón de pausa |
+| Quitar o poner la música | M | En la pausa o en «Música y sonido» |
 
 La edad decide las operaciones, los números que se llevan y el daño. La dificultad decide cuántos monstruos hay, su velocidad, el tiempo, lo parecidos que son los resultados falsos y cuánto dura el cabreo.
 
@@ -52,6 +53,7 @@ No hay compilación, dependencias ni claves. Cada cambio en la rama principal se
 - `js/game/`: reglas (arena, alienígenas, bombas, jefe, puntuación), sin dibujo.
 - `js/render/`: motor 3D de cajas en WebGL 2, personajes y planetas.
 - `js/ui/`, `js/core/`: interfaz, controles y sonido.
+- `js/core/music.js`: música original generada por código: un tema por planeta, otro para la portada y otro para el jefe.
 - `js/storage/ranking.js`: ranking local, separado por edad, dificultad y operaciones. Para uno online con Cloudflare Workers y D1, crea otra clase con `save`, `list` y `standing`, y cámbiala en `js/main.js`.
 
 Las puntuaciones, el apodo y la última partida se guardan solo en el navegador del dispositivo.
