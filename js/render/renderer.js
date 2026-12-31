@@ -294,7 +294,7 @@ export class Renderer {
 
   drawBoss(run, rect) {
     const { stage } = run, { g, t } = this, th = (this.theme = themeFor(run.bossesBeaten)), L = BOSS.lanes, mid = (L - 1) / 2, P = 6;
-    this.fit([[-0.7, 0, P + 0.9], [L - 0.3, 0, P + 0.9], [-0.7, 0, 0], [L - 0.3, 0, 0], [mid, 6.4, -1.5]], rect, 0.42, [mid, 1.8, 2]);
+    this.fit([[-0.7, 0, P + 0.9], [L - 0.3, 0, P + 0.9], [-0.7, 0, 0], [L - 0.3, 0, 0], [mid, 7.9, -1.5]], rect, 0.42, [mid, 1.8, 2]);
     this.radius = 11;
     this.island(L, 8, th, run.level * 7 + 1);
     for (let z = 0; z < 8; z++) for (let x = 0; x < L; x++) g.box(ROOT, x, -0.5, z, 1, 1, 1, (x + z) & 1 ? th.ground : th.ground2, MAT.grass, { seed: (x * 11 + z * 5) % 90 });
@@ -332,7 +332,7 @@ export class Renderer {
 
     // Pregunta o burla, arriba y dentro de la zona de juego.
     const { ctx } = this, text = laugh ? stage.taunt : win ? '¡NOOO!' : lost ? '¡JA, JA, JA!' : stage.q.text + (stage.q.text.includes('?') || stage.q.op === 'ecuacion' ? '' : ' = ?');
-    let size = Math.min(laugh ? 30 : 44, rect.width / 9);
+    let size = Math.min(laugh ? 30 : 44, rect.width / 9, rect.height / 8);
     ctx.font = `900 ${size}px ${FONT}`;
     let w = ctx.measureText(text).width;
     if (w > rect.width - 50) { size *= (rect.width - 50) / w; ctx.font = `900 ${size}px ${FONT}`; w = ctx.measureText(text).width; }

@@ -62,6 +62,7 @@ input::placeholder { color: #6b7288; font-weight: 600; }
 #game > * { pointer-events: auto; }
 #stage { grid-area: stage; pointer-events: none !important; margin: 6px; }
 #joy { grid-area: joy; display: none; }
+#hud > * { white-space: nowrap; }
 #hud { grid-area: hud; display: flex; align-items: center; gap: 6px 18px; background: var(--panel); border-bottom: 4px solid var(--ink); padding: 6px 12px; font: 900 18px/1.1 var(--font); min-height: 52px; font-variant-numeric: tabular-nums; }
 #hearts, #gear { display: flex; gap: 3px; align-items: center; }
 #gear { gap: 8px; font-size: 14px; margin-right: auto; }
@@ -124,8 +125,6 @@ body.touch #joy { display: block; }
   .q { min-height: 52px; font-size: 28px; }
   .q.msg { min-height: 52px; font-size: 15px; }
   .keys { grid-template-columns: repeat(6, 1fr); grid-auto-rows: clamp(44px, 6.6vh, 72px); gap: 5px; flex: none; }
-  .keys .btn:nth-child(-n+5) { order: 1; } .keys .del { order: 2; } .keys .btn { order: 3; } .keys .ok { order: 5; }
-  .keys .zero { order: 4; }
   .opts { grid-auto-flow: column; grid-auto-columns: 1fr; grid-auto-rows: clamp(64px, 10vh, 110px); gap: 6px; flex: none; }
   .opts .btn { font-size: clamp(24px, 8vw, 44px); }
   .opts .aim { font-size: 19px; }
@@ -157,8 +156,33 @@ body.touch #joy { display: block; }
   .bombs { gap: 5px; }
 }
 @media (orientation: landscape) and (min-width: 1000px) and (min-height: 700px) {
-  body.touch #game { grid-template-columns: 200px minmax(0, 1fr) 316px; }
-  body.touch #joy { width: 184px; margin-bottom: 40px; }
+  body.touch #game { grid-template-columns: 172px minmax(0, 1fr) 290px; }
+  body.touch #joy { width: 160px; margin-bottom: 40px; }
+}
+
+/* Móvil vertical y bajo: joystick junto a las teclas para dejar más sitio a la arena */
+@media (orientation: portrait) and (max-height: 740px) and (max-width: 600px) {
+  body.touch #game { grid-template: "hud hud" auto "stage stage" minmax(0, 1fr) "q q" auto "joy keys" auto "joy actions" auto / 118px minmax(0, 1fr); column-gap: 6px; row-gap: 5px; }
+  body.touch #game.boss { grid-template: "hud hud" auto "stage stage" minmax(0, 1fr) "q q" auto "keys keys" auto "joy joy" auto / 1fr 1fr; }
+  body.touch #panel { display: contents; }
+  body.touch #stage { margin: 4px; }
+  body.touch #panel > .q { grid-area: q; margin: 6px 6px 0; min-height: 42px; font-size: 24px; }
+  body.touch #panel > .q.msg { font-size: 14px; }
+  body.touch :is(.keys, .opts, .bombs) { grid-area: keys; margin-right: 6px; gap: 4px; }
+  body.touch .keys { grid-auto-rows: 42px; } body.touch .keys .btn { font-size: 21px; }
+  body.touch .opts { grid-auto-flow: row; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; min-height: 92px; }
+  body.touch .opts:has(:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
+  body.touch .opts .btn { font-size: 25px; } body.touch .opts .aim { grid-column: 1 / -1; font-size: 16px; }
+  body.touch .bombs { margin: 0 6px; grid-auto-rows: 66px; }
+  body.touch #actions { background: none; padding: 0 6px 8px 0; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
+  body.touch #bomb { min-height: 56px; font-size: 19px; padding: 2px 4px 9px; } body.touch #bomb b { font-size: 22px; } body.touch #detonate { font-size: 16px; }
+  body.touch #joy, body.touch .boss #joy { width: 110px; margin: 0 0 6px 6px; align-self: center; justify-self: center; }
+  body.touch #game::after, body.touch #game.boss::after { grid-area: q / 1 / -1 / -1; border-top: 4px solid var(--ink); }
+}
+/* Pantallas estrechas: el sonido se cambia desde la pausa */
+@media (max-width: 480px), (max-height: 520px) {
+  #mute { display: none; }
+  #hearts svg { width: 19px; height: 19px; }
 }
 
 /* ---------- Diálogos ---------- */

@@ -148,7 +148,7 @@ function openDialog(kind, html) {
   ($('dialog').querySelector('.btn.go') || $('dialog')).focus({ preventScroll: true });
 }
 function closeDialog() { dialogKind = null; $('veil').hidden = true; $('dialog').innerHTML = ''; }
-function pause() { if (playing() && !run.over) { paused = true; openDialog('pause', dialogs.pause()); } }
+function pause() { if (playing() && !run.over) { paused = true; openDialog('pause', dialogs.pause(settings.mute)); } }
 
 const dialogActions = {
   close: closeDialog,
@@ -156,6 +156,7 @@ const dialogActions = {
   next() { closeDialog(); renderer.clearFx(); run.nextLevel(); syncStage(); },
   again() { startRun(run.profile, run.training); },
   home: goHome,
+  mute() { toggleMute(); $('dialog').querySelector('[data-do=mute]').textContent = settings.mute ? 'Activar sonido' : 'Silenciar'; },
   quit() { paused = false; closeDialog(); run.finish('fin'); },
 };
 $('dialog').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { sound.unlock(); sound.play('click'); dialogActions[b.dataset.do](); } });
@@ -215,8 +216,9 @@ $('fx').addEventListener('pointerdown', (e) => {
 });
 $('pause').innerHTML = icon('pausa', 24);
 $('pause').addEventListener('click', pause);
+function toggleMute() { settings.mute = sound.mute = !settings.mute; store.saveSettings(settings); drawMute(); }
 const drawMute = () => { $('mute').innerHTML = icon(settings.mute ? 'mudo' : 'sonido', 24); $('mute').setAttribute('aria-label', settings.mute ? 'Activar sonido' : 'Silenciar'); };
-$('mute').addEventListener('click', () => { settings.mute = sound.mute = !settings.mute; store.saveSettings(settings); drawMute(); });
+$('mute').addEventListener('click', toggleMute);
 drawMute();
 
 const setTouch = () => document.body.classList.add('touch');

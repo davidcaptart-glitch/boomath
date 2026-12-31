@@ -25,8 +25,9 @@ export const help = (first) => `
   <p class="note">Mejoras: ${Object.keys(ITEMS).map((k) => `${icon(k, 18)} ${{ bomba: 'bomba extra', alcance: 'más alcance', botas: 'velocidad', congelar: 'congelar', guante: 'empujar bombas', detonador: 'detonar a distancia', escudo: 'escudo', corazon: 'vida' }[k]}`).join(' · ')}</p>`}
   <button class="btn go" data-do="${first ? 'resume' : 'close'}">${first ? '¡A por ellos!' : 'Entendido'}</button>`;
 
-export const pause = () => `<h2 id="dialogTitle">Pausa</h2>
+export const pause = (mute) => `<h2 id="dialogTitle">Pausa</h2>
   <button class="btn go" data-do="resume">Seguir jugando</button>
+  <button class="btn" data-do="mute">${mute ? 'Activar sonido' : 'Silenciar'}</button>
   <button class="btn" data-do="quit">Terminar partida</button>`;
 
 export function levelDone(run, d) {
